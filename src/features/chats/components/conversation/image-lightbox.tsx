@@ -1,4 +1,5 @@
-import { format } from 'date-fns'
+import { useCompanyTimezone } from '@/hooks/use-company-timezone'
+import { formatTime } from '@/lib/datetime'
 import { X } from 'lucide-react'
 
 import {
@@ -35,6 +36,7 @@ export function ImageLightbox({
   senderName?: string
   timestamp?: Date
 }) {
+  const timeZone = useCompanyTimezone()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -57,7 +59,7 @@ export function ImageLightbox({
                 dateTime={timestamp.toISOString()}
                 className='block text-xs text-white/60 tabular-nums'
               >
-                {format(timestamp, 'HH:mm')}
+                {formatTime(timestamp, timeZone)}
               </time>
             )}
           </div>

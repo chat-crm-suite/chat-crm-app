@@ -1,6 +1,7 @@
 import { useMemo, type ComponentProps } from 'react'
 import type { ChannelType } from '@chat-crm/contracts'
-import { format } from 'date-fns'
+import { useCompanyTimezone } from '@/hooks/use-company-timezone'
+import { zonedDateKey } from '@/lib/datetime'
 import { ArrowDownIcon, MessageSquareDashed } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
@@ -28,19 +29,19 @@ type ThreadRow =
  * Sorts ascending and groups rows by date; consecutive messages from the same
  * author share one scroller item so the surface breathes like a team thread.
  */
-function buildRows(messages: ChatMessage[]): ThreadRow[] {
+function buildRows(messages: ChatMessage[], timeZone: string): ThreadRow[] {
   const rows: ThreadRow[] = []
   const sorted = sortChronologically(messages)
 
   let currentDate = ''
   for (const message of sorted) {
-    const dateKey = format(new Date(message.timestamp), 'yyyy-MM-dd')
+    const dateKey = zonedDateKey(new Date(message.timestamp), timeZone)
     if (dateKey !== currentDate) {
       currentDate = dateKey
       rows.push({
         kind: 'date',
         id: `date-${dateKey}`,
-        label: chatBuilder.label.date(dateKey),
+        label: chatBuilder.label.date(dateKey, timeZone),
       })
     }
 
@@ -131,7 +132,8 @@ export function ConversationThread({
   channelType?: ChannelType | null
   className?: string
 }) {
-  const rows = useMemo(() => buildRows(messages), [messages])
+  const timeZone = useCompanyTimezone()
+  const rows = useMemo(() => buildRows(messages, timeZone), [messages, timeZone])
   const isEmpty = !loading && messages.length === 0
 
   return (

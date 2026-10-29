@@ -1,26 +1,26 @@
-import {
-  differenceInDays,
-  format,
-  isThisYear,
-  isToday,
-  isYesterday,
-} from 'date-fns'
+import { format, isThisYear } from 'date-fns'
+import { zonedDateKey } from '@/lib/datetime'
 
 export const chatBuilder = {
   label: {
-    date: (d: Date | string) => getChatDateLabel(d),
+    date: (dateKey: string, timeZone: string = '') => getChatDateLabel(dateKey, timeZone),
   },
 }
 
-function getChatDateLabel(date: Date | string): string {
-  const d =
-    typeof date === 'string' ? new Date(`${date}T00:00:00`) : new Date(date)
+function getChatDateLabel(dateKey: string, timeZone: string): string {
+  const d = new Date(`${dateKey}T00:00:00`)
 
-  const now = new Date()
-  const diffDays = differenceInDays(now, d)
+  const todayKey = zonedDateKey(new Date(), timeZone)
+  if (dateKey === todayKey) return 'Hoy'
 
-  if (isToday(d)) return 'Hoy'
-  if (isYesterday(d)) return 'Ayer'
+  const yesterday = new Date(`${todayKey}T00:00:00`)
+  yesterday.setDate(yesterday.getDate() - 1)
+  const yesterdayKey = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`
+  if (dateKey === yesterdayKey) return 'Ayer'
+
+  const diffDays = Math.round(
+    (new Date(`${todayKey}T00:00:00`).getTime() - d.getTime()) / 86_400_000
+  )
   if (diffDays <= 7) return format(d, 'EEEE')
   if (isThisYear(d)) return format(d, "d 'de' MMMM")
   return format(d, "d 'de' MMMM 'de' yyyy")

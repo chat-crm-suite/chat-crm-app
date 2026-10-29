@@ -9,6 +9,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { useStaffing } from '../hooks/use-analytics-queries'
+import { useCompanyTimezone } from '@/hooks/use-company-timezone'
 import {
   formatDecimal,
   formatDuration,
@@ -29,6 +30,7 @@ export function StaffingForecast({
   channel?: ChannelFilter
 }) {
   const { data } = useStaffing(channel)
+  const timeZone = useCompanyTimezone()
   if (!data) return <WidgetSkeleton rows={4} />
 
   if (data.meta.status !== 'ok') {
@@ -66,7 +68,7 @@ export function StaffingForecast({
             return (
               <TableRow key={hour.hourStart.toISOString()}>
                 <TableCell className='tabular-nums'>
-                  {formatHour(hour.hourStart)}
+                  {formatHour(hour.hourStart, timeZone)}
                 </TableCell>
                 <TableCell className='text-end tabular-nums'>
                   {formatDecimal(hour.expectedArrivals)}/h

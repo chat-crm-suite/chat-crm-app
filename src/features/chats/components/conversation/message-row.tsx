@@ -1,5 +1,6 @@
 import type { ChannelType } from '@chat-crm/contracts'
-import { format } from 'date-fns'
+import { useCompanyTimezone } from '@/hooks/use-company-timezone'
+import { formatTime } from '@/lib/datetime'
 import { Copy, Download, RefreshCcw, Sticker } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -67,6 +68,7 @@ export function MessageRow({
   className?: string
 }) {
   const at = new Date(message.timestamp)
+  const timeZone = useCompanyTimezone()
   const isMine = message.sender.type === 'member'
   const isPending = message.status === 'pending'
   const isFailed = isMine && message.status === 'failed'
@@ -102,7 +104,7 @@ export function MessageRow({
         <div className='flex items-baseline gap-2'>
           <span className='text-xs font-semibold'>{sender.name}</span>
           <span className='text-muted-foreground flex items-center gap-1 text-[11px] tabular-nums'>
-            <time dateTime={at.toISOString()}>{format(at, 'HH:mm')}</time>
+            <time dateTime={at.toISOString()}>{formatTime(at, timeZone)}</time>
             {isMine && <StatusTick status={message.status} className='size-3' />}
           </span>
         </div>

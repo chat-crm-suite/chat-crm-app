@@ -2,6 +2,8 @@ import { Link } from '@tanstack/react-router'
 import type { Task } from '@chat-crm/contracts'
 import { MoreHorizontal, Pencil, RotateCcw, XCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useCompanyTimezone } from '@/hooks/use-company-timezone'
+import { formatInZone } from '@/lib/datetime'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -29,14 +31,8 @@ import {
   copy,
 } from '../copy'
 
-const dueFormat = new Intl.DateTimeFormat('es-PE', {
-  day: 'numeric',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-})
-
 function Due({ task }: { task: Task }) {
+  const timeZone = useCompanyTimezone()
   if (!task.dueAt)
     return <span className='text-muted-foreground'>{copy.noDue}</span>
   return (
@@ -46,7 +42,13 @@ function Due({ task }: { task: Task }) {
         task.overdue ? 'text-destructive font-medium' : 'text-foreground'
       )}
     >
-      {dueFormat.format(task.dueAt)}
+      {formatInZone(task.dueAt, timeZone, {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      })}
       {task.overdue && <span className='sr-only'> ({copy.overdue})</span>}
     </span>
   )

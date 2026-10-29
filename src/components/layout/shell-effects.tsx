@@ -2,6 +2,7 @@ import { useNotificationRealtime } from '@/features/notifications/use-notificati
 import { useCompanyUpdatedSync } from '@/features/settings/hooks/use-company-updated-sync'
 import { useApplySavedTextSize } from '@/features/settings/lib/text-size'
 import { useCompanyShortcuts, useRevokedCompanyNotice } from './company-switch'
+import { useCompanyTimezoneSync } from '@/hooks/use-company-timezone'
 
 /**
  * Invisible behaviours of the signed-in shell: company shortcuts, the notice
@@ -12,6 +13,7 @@ export function ShellEffects() {
   useCompanyShortcuts()
   useRevokedCompanyNotice()
   useCompanyUpdatedSync()
+  useCompanyTimezoneSync()
   useApplySavedTextSize()
   useNotificationRealtime()
 

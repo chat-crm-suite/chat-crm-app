@@ -1,4 +1,5 @@
-import { format } from 'date-fns'
+import { useCompanyTimezone } from '@/hooks/use-company-timezone'
+import { formatTime } from '@/lib/datetime'
 import { Check, CheckCheck, CircleAlert, Clock3 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
@@ -48,13 +49,14 @@ export function MediaMetaOverlay({
   isMine: boolean
 }) {
   const at = new Date(message.timestamp)
+  const timeZone = useCompanyTimezone()
 
   return (
     <span
       data-slot='message-meta'
       className='bg-foreground/60 text-background pointer-events-none absolute end-2.5 bottom-2.5 flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums select-none'
     >
-      <time dateTime={at.toISOString()}>{format(at, 'HH:mm')}</time>
+      <time dateTime={at.toISOString()}>{formatTime(at, timeZone)}</time>
       {isMine && <StatusTick status={message.status} className='size-3' />}
     </span>
   )

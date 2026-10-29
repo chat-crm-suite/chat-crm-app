@@ -6,6 +6,8 @@
  * the list payload, an old timestamp does not prove the customer is waiting.
  */
 
+import { zonedDateKey } from '@/lib/datetime'
+
 export type UrgencyTier = 'quiet' | 'normal' | 'warning' | 'critical'
 
 export const URGENCY_NORMAL_MS = 15 * 60_000
@@ -15,12 +17,6 @@ export const URGENCY_CRITICAL_MS = 60 * 60_000
 const MS_MINUTE = 60_000
 const MS_HOUR = 60 * MS_MINUTE
 const MS_DAY = 24 * MS_HOUR
-
-const weekday = new Intl.DateTimeFormat('es-PE', { weekday: 'short' })
-const fullStamp = new Intl.DateTimeFormat('es-PE', {
-  dateStyle: 'short',
-  timeStyle: 'short',
-})
 
 function toMs(at: Date | string | number): number {
   return at instanceof Date ? at.getTime() : new Date(at).getTime()
@@ -41,7 +37,8 @@ export function urgencyTier(
 /** Age of a timestamp as list copy: `ahora`, `5m`, `2h`, `ayer`, `lun`, `28/9`. */
 export function formatRelativeTime(
   at: Date | string | number,
-  now: number
+  now: number,
+  timeZone?: string
 ): string {
   const ms = toMs(at)
   const age = now - ms
@@ -50,24 +47,26 @@ export function formatRelativeTime(
   if (age < MS_HOUR) return `${Math.floor(age / MS_MINUTE)}m`
   if (age < MS_DAY) return `${Math.floor(age / MS_HOUR)}h`
 
-  const date = new Date(ms)
-  const today = new Date(now)
-  const startOfToday = new Date(
-    today.getFullYear(),
-    today.getMonth(),
-    today.getDate()
-  ).getTime()
-  const startOfDate = new Date(
-    date.getFullYear(),
-    date.getMonth(),
-    date.getDate()
-  ).getTime()
-  const days = Math.round((startOfToday - startOfDate) / MS_DAY)
+  const tz = timeZone ?? ''
+  const dateKey = zonedDateKey(ms, tz)
+  const todayKey = zonedDateKey(now, tz)
+  const [dy, dm, dd] = dateKey.split('-').map(Number)
+  const [ty, tm, td] = todayKey.split('-').map(Number)
+  const days = Math.round(
+    (Date.UTC(ty, tm - 1, td) - Date.UTC(dy, dm - 1, dd)) / MS_DAY
+  )
 
   if (days === 1) return 'ayer'
-  if (days < 7) return weekday.format(date).replace('.', '')
+  if (days < 7) {
+    return new Intl.DateTimeFormat('es-PE', {
+      timeZone: tz || undefined,
+      weekday: 'short',
+    })
+      .format(ms)
+      .replace('.', '')
+  }
 
-  return `${date.getDate()}/${date.getMonth() + 1}`
+  return `${dd}/${dm}`
 }
 
 /** Waiting copy for queue/needs-response rows: `espera 1m`, `espera 2h`, `espera 3d`. */
@@ -85,6 +84,14 @@ export function formatWaitingTime(
 }
 
 /** Full timestamp for a `title` tooltip, e.g. `07/10/26, 14:32`. */
-export function formatFullStamp(at: Date | string | number): string {
-  return fullStamp.format(toMs(at))
+export function formatFullStamp(
+  at: Date | string | number,
+  timeZone?: string
+): string {
+  const tz = timeZone ?? ''
+  return new Intl.DateTimeFormat('es-PE', {
+    timeZone: tz || undefined,
+    dateStyle: 'short',
+    timeStyle: 'short',
+  }).format(toMs(at))
 }

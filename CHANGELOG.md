@@ -1,3 +1,9 @@
+## 2.4.0 (2026-10-29)
+
+### Feat
+
+- 🌍 render all timestamps in company timezone
+
 ## 2.3.0 (2026-10-22)
 
 ### Feat

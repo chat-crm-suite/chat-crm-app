@@ -11,6 +11,8 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useMediaQuery } from '@/hooks/use-media-query'
+import { useCompanyTimezone } from '@/hooks/use-company-timezone'
+import { formatInZone } from '@/lib/datetime'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -190,6 +192,7 @@ function WindowMeter({
 function ChatTasks({ conversationId }: { conversationId: string }) {
   const tasks = useTasks({ conversationId, status: 'open' })
   const complete = useCompleteTask()
+  const timeZone = useCompanyTimezone()
 
   if (tasks.isPending) return <Skeleton className='h-8 w-full' />
   if (tasks.isError) {
@@ -224,11 +227,12 @@ function ChatTasks({ conversationId }: { conversationId: string }) {
                   task.overdue ? 'text-destructive' : 'text-muted-foreground'
                 )}
               >
-                {task.dueAt.toLocaleString('es', {
+                {formatInZone(task.dueAt, timeZone, {
                   day: 'numeric',
                   month: 'short',
                   hour: '2-digit',
                   minute: '2-digit',
+                  hourCycle: 'h23',
                 })}
               </span>
             )}

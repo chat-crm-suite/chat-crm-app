@@ -13,6 +13,8 @@ import { toast } from 'sonner'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { matchesText } from '@/lib/commands'
 import { cn } from '@/lib/utils'
+import { useCompanyTimezone } from '@/hooks/use-company-timezone'
+import { formatInZone } from '@/lib/datetime'
 import { useMemberRole } from '@/hooks/use-member-role'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -57,13 +59,6 @@ const ALL = '__all'
 
 type GroupTemplate = TemplateGroup['templates'][number]
 
-const syncedFormat = new Intl.DateTimeFormat('es-PE', {
-  day: 'numeric',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-})
-
 function StatusBadge({ status }: { status: GroupTemplate['status'] }) {
   return (
     <Badge
@@ -97,8 +92,16 @@ function Visible({ visible }: { visible: boolean }) {
   )
 }
 
-const synced = (date: Date | null) =>
-  date ? syncedFormat.format(date) : copy.neverSynced
+const synced = (date: Date | null, timeZone: string) =>
+  date
+    ? formatInZone(date, timeZone, {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      })
+    : copy.neverSynced
 
 type Props = {
   search: TemplatesSearch
@@ -113,6 +116,7 @@ type Props = {
 export function TemplatesScreen({ search, onSearchChange }: Props) {
   const { isAdmin } = useMemberRole()
   const groups = useTemplateGroups()
+  const timeZone = useCompanyTimezone()
   const sync = useSyncTemplates()
 
   const channels = useQuery({
@@ -377,7 +381,7 @@ export function TemplatesScreen({ search, onSearchChange }: Props) {
                         <Visible visible={template.visibleToAgents} />
                       </TableCell>
                       <TableCell className='text-muted-foreground text-xs tabular-nums'>
-                        {synced(template.syncedAt)}
+                        {synced(template.syncedAt, timeZone)}
                       </TableCell>
                       {isAdmin && (
                         <TableCell>

@@ -1,6 +1,7 @@
 import type { AgentFloorRow, ChannelFilter } from '@chat-crm/contracts'
 import { Frown } from 'lucide-react'
 import { useNow } from '@/features/chats/hooks/use-now'
+import { useCompanyTimezone } from '@/hooks/use-company-timezone'
 import { useLiveSnapshot } from '../hooks/use-analytics-queries'
 import {
   formatClock,
@@ -88,6 +89,7 @@ function AgentRow({
   now,
 }: AgentRowProps) {
   const presence = PRESENCE_META[agent.presence]
+  const timeZone = useCompanyTimezone()
   const oldest =
     agent.oldestWaitingSeconds === null
       ? null
@@ -106,7 +108,7 @@ function AgentRow({
         <p className='text-muted-foreground col-span-1 text-sm lg:col-span-4'>
           {presence.label}
           {agent.presenceSince &&
-            ` desde las ${formatHour(agent.presenceSince)}`}
+            ` desde las ${formatHour(agent.presenceSince, timeZone)}`}
         </p>
       ) : (
         <>
