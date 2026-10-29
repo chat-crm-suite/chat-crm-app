@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import {
+  COMPANY_PROFILE_KEY,
   getCompanyProfile,
   updateCompanyProfile,
 } from '@/services/company.service'
@@ -24,8 +25,6 @@ import {
   ControlledTimezone,
 } from '../components/controlled-inputs'
 import { COMPANY_COPY, SAVED_TOAST } from '../copy'
-
-export const COMPANY_PROFILE_KEY = ['company', 'profile'] as const
 
 type CompanyValues = {
   name: string

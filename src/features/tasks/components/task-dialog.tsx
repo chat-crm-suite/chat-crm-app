@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
-import { format } from 'date-fns'
+import { useCompanyTimezone } from '@/hooks/use-company-timezone'
+import { fromZonedInputValue, toZonedInputValue } from '@/lib/datetime'
 import { Controller, useForm } from 'react-hook-form'
 import { useQuery } from '@tanstack/react-query'
 import { searchCompanyMembers } from '@/services/chat.service'
@@ -34,15 +35,15 @@ type FormValues = {
   assigneeMemberId: string
 }
 
-/** `<input type="datetime-local">` value of a date, in local time. */
-const toLocalInput = (date: Date | null | undefined) =>
-  date ? format(date, "yyyy-MM-dd'T'HH:mm") : ''
+/** `<input type="datetime-local">` value of a date, in the company timezone. */
+const toLocalInput = (date: Date | null | undefined, timeZone: string) =>
+  date ? toZonedInputValue(date, timeZone) : ''
 
-const fromTask = (task: Task): FormValues => ({
+const fromTask = (task: Task, timeZone: string): FormValues => ({
   title: task.title,
   description: task.description ?? '',
   priority: task.priority,
-  dueAt: toLocalInput(task.dueAt),
+  dueAt: toLocalInput(task.dueAt, timeZone),
   assigneeMemberId: task.assignee.memberId,
 })
 
@@ -72,6 +73,7 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
   const create = useCreateTask()
   const update = useUpdateTask()
   const editing = !!task
+  const timeZone = useCompanyTimezone()
 
   const form = useForm<FormValues>({
     resolver: contractResolver<FormValues>(CreateTaskSchema),
@@ -89,7 +91,7 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
     if (!open) return
     reset(
       task
-        ? fromTask(task)
+        ? fromTask(task, timeZone)
         : {
             title: '',
             description: '',
@@ -98,7 +100,7 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
             assigneeMemberId: memberId ?? '',
           }
     )
-  }, [open, task, memberId, reset])
+  }, [open, task, memberId, reset, timeZone])
 
   const members = useQuery({
     queryKey: ['company-members', 'all'],
@@ -117,7 +119,9 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
           title: values.title,
           description: values.description.trim() || null,
           priority: values.priority,
-          dueAt: values.dueAt ? new Date(values.dueAt) : null,
+          dueAt: values.dueAt
+            ? fromZonedInputValue(values.dueAt, timeZone) ?? new Date(values.dueAt)
+            : null,
           ...(canSupervise && values.assigneeMemberId !== task.assignee.memberId
             ? { assigneeMemberId: values.assigneeMemberId }
             : {}),
@@ -130,7 +134,13 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
             ? { description: values.description }
             : {}),
           priority: values.priority,
-          ...(values.dueAt ? { dueAt: new Date(values.dueAt) } : {}),
+          ...(values.dueAt
+            ? {
+                dueAt:
+                  fromZonedInputValue(values.dueAt, timeZone) ??
+                  new Date(values.dueAt),
+              }
+            : {}),
           ...(canSupervise &&
           values.assigneeMemberId &&
           values.assigneeMemberId !== memberId

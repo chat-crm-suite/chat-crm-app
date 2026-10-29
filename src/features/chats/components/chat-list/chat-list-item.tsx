@@ -2,6 +2,7 @@ import { ArrowRightLeft } from 'lucide-react'
 import { parsePhoneNumber } from 'react-phone-number-input'
 import { cn } from '@/lib/utils'
 import { useChats } from '../../contexts/chats.context'
+import { useCompanyTimezone } from '@/hooks/use-company-timezone'
 import { CHANNEL_LABEL, copy } from '../../copy'
 import { channelHealthOf } from '../../lib/channel-health'
 import {
@@ -44,6 +45,7 @@ export const ChatListItem = ({
   now: number
 }) => {
   const { chatSelected, setChatSelected, setMobile, updateChat } = useChats()
+  const timeZone = useCompanyTimezone()
   const selected = chatSelected?.id === chat.id
 
   const at =
@@ -53,7 +55,7 @@ export const ChatListItem = ({
   const tier = waiting ? urgencyTier(at, now) : 'quiet'
   const time = waiting
     ? formatWaitingTime(at, now)
-    : formatRelativeTime(at, now)
+    : formatRelativeTime(at, now, timeZone)
   const status = chat.status === 'open' ? null : STATUS_META[chat.status]
   const channelType = chat.channel?.type ?? chat.channelType
   const channelDown = channelHealthOf(chat)
@@ -117,7 +119,7 @@ export const ChatListItem = ({
               {customerName(chat.customer)}
             </span>
             <span
-              title={formatFullStamp(at)}
+              title={formatFullStamp(at, timeZone)}
               className={cn('shrink-0 text-[11px] tabular-nums', TIME[tier])}
             >
               {time}

@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { AVATAR_TINTS, tintIndex } from '@/features/chats/lib/monogram'
 import { cn } from '@/lib/utils'
+import { useCompanyTimezone } from '@/hooks/use-company-timezone'
+import { formatInZone } from '@/lib/datetime'
 import { initialsOf, relativeTime } from './format'
 
 type AvatarProps = {
@@ -232,11 +234,15 @@ export function RelativeTime({
 }) {
   if (!date) return <span className='text-muted-foreground'>{empty}</span>
 
+  const timeZone = useCompanyTimezone()
   const value = new Date(date)
   return (
     <time
       dateTime={value.toISOString()}
-      title={value.toLocaleString('es')}
+      title={formatInZone(value, timeZone, {
+        dateStyle: 'short',
+        timeStyle: 'short',
+      })}
       className='text-muted-foreground text-sm whitespace-nowrap'
     >
       {relativeTime(value)}

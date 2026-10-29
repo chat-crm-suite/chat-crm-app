@@ -1,8 +1,9 @@
-import { format } from 'date-fns'
+import { useCompanyTimezone } from '@/hooks/use-company-timezone'
+import { formatInZone } from '@/lib/datetime'
 import { useQuery } from '@tanstack/react-query'
 import { getAssignmentHistory } from '@/services/chat.service'
 import type { AssignmentReason } from '@chat-crm/contracts'
-import { es } from 'date-fns/locale'
+
 import { Badge } from '@/components/ui/badge'
 import {
   Dialog,
@@ -25,7 +26,14 @@ const REASON_LABEL: Record<AssignmentReason, string> = {
   release: 'Liberado',
 }
 
-const stamp = (date: Date) => format(date, 'd MMM, HH:mm', { locale: es })
+const stamp = (date: Date, timeZone: string) =>
+  formatInZone(date, timeZone, {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  })
 
 /** Who owned the conversation, when, why, and the transfer notes. */
 export function AssignmentHistoryDialog({
@@ -42,6 +50,7 @@ export function AssignmentHistoryDialog({
     queryFn: () => getAssignmentHistory(conversationId),
     enabled: open,
   })
+  const timeZone = useCompanyTimezone()
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -88,8 +97,8 @@ export function AssignmentHistoryDialog({
                     )}
                   </p>
                   <p className='text-muted-foreground text-xs tabular-nums'>
-                    {stamp(entry.assignedAt)}
-                    {entry.unassignedAt && ` → ${stamp(entry.unassignedAt)}`}
+                    {stamp(entry.assignedAt, timeZone)}
+                    {entry.unassignedAt && ` → ${stamp(entry.unassignedAt, timeZone)}`}
                   </p>
                   {entry.note && (
                     <p className='bg-muted/60 rounded-md px-2.5 py-1.5 text-xs'>

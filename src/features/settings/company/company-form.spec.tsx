@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/services/company.service', () => ({
+  COMPANY_PROFILE_KEY: ['company', 'profile'],
   getCompanyProfile: mocks.getCompanyProfile,
   updateCompanyProfile: mocks.updateCompanyProfile,
 }))

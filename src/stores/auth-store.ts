@@ -26,15 +26,22 @@ export const useAuthStore = create<AuthState>()((set) => ({
         auth: { ...state.auth, user, companies, company: { id } },
       }))
     },
-    setCompany: (company: { id: string }) => {
+    setCompany: (company: { id: string; timezone?: string }) => {
       rememberActiveCompany(company.id)
       set((state) => ({
         auth: {
           ...state.auth,
-          company,
+          company: { id: company.id, timezone: company.timezone },
         },
       }))
     },
+    setCompanyTimezone: (timezone: string) =>
+      set((state) => ({
+        auth: {
+          ...state.auth,
+          company: { ...state.auth.company, timezone },
+        },
+      })),
     reset: () =>
       set((state) => ({
         auth: {

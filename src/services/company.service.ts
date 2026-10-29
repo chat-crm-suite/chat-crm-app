@@ -11,6 +11,8 @@ import { client } from '@/lib/http'
 
 const company = client('/company')
 
+export const COMPANY_PROFILE_KEY = ['company', 'profile'] as const
+
 // Contract parse: coerces wire values (dates); strict in dev, tolerant in prod.
 const parseProfile = (data: unknown): CompanyProfile =>
   parseContract(CompanyProfileSchema, data)

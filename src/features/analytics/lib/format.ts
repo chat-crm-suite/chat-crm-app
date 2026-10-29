@@ -114,11 +114,11 @@ export function formatMonth(month: string): string {
   return monthFormat.format(new Date(y, m - 1, 1))
 }
 
-const hourFormat = new Intl.DateTimeFormat(LOCALE, {
-  hour: 'numeric',
-  minute: '2-digit',
-})
+import { formatInZone } from '@/lib/datetime'
 
-export function formatHour(date: Date): string {
-  return hourFormat.format(date)
+export function formatHour(date: Date, timeZone?: string): string {
+  return formatInZone(date, timeZone ?? '', {
+    hour: 'numeric',
+    minute: '2-digit',
+  }, LOCALE)
 }

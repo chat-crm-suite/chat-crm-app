@@ -17,11 +17,14 @@ export interface AuthState {
     /** Active company: sent as `x-company-id` on every request. */
     company: {
       id: string | null
+      timezone?: string
     }
     /** Companies the user can switch between (active memberships). */
     companies: MemberSummary[]
     /** Switches the active company locally (no request). */
-    setCompany: (company: { id: string }) => void
+    setCompany: (company: { id: string; timezone?: string }) => void
+    /** Stores the company timezone resolved from the backend. */
+    setCompanyTimezone: (timezone: string) => void
     user: AuthMe['user'] | null
     setUser: (user: AuthMe['user'] | null) => void
     /** Stores the session user, its companies and the resolved active company. */
