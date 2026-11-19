@@ -1,8 +1,8 @@
-import { useMemo, type ComponentProps } from 'react'
+import { useEffect, useMemo, useRef, type ComponentProps } from 'react'
 import type { ChannelType } from '@chat-crm/contracts'
 import { useCompanyTimezone } from '@/hooks/use-company-timezone'
 import { zonedDateKey } from '@/lib/datetime'
-import { ArrowDownIcon, MessageSquareDashed } from 'lucide-react'
+import { ArrowDownIcon, Loader2, MessageSquareDashed } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { Marker, MarkerContent } from '@/components/ui/marker'
@@ -119,6 +119,9 @@ export function ConversationThread({
   onRetry,
   onResendSticker,
   channelType,
+  hasOlder = false,
+  isLoadingOlder = false,
+  onLoadOlder,
   className,
 }: {
   messages: ChatMessage[]
@@ -130,17 +133,44 @@ export function ConversationThread({
   onResendSticker?: ComponentProps<typeof MessageRow>['onResendSticker']
   /** Channel of the conversation: picks channel-specific message views. */
   channelType?: ChannelType | null
+  /** The thread has pages above the ones already loaded. */
+  hasOlder?: boolean
+  /** A page of older messages is on its way. */
+  isLoadingOlder?: boolean
+  /** Asks for the previous page; fired when the top sentinel shows up. */
+  onLoadOlder?: () => void
   className?: string
 }) {
   const timeZone = useCompanyTimezone()
   const rows = useMemo(() => buildRows(messages, timeZone), [messages, timeZone])
   const isEmpty = !loading && messages.length === 0
 
+  // Loads the previous page when the sentinel at the top reaches the viewport.
+  const sentinel = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    const node = sentinel.current
+    if (!node || !hasOlder) return
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) onLoadOlder?.()
+      },
+      { rootMargin: '240px 0px 0px 0px' }
+    )
+    observer.observe(node)
+
+    return () => observer.disconnect()
+  }, [hasOlder, onLoadOlder])
+
   return (
     <div className={cn('relative min-h-0 flex-1', className)}>
       <MessageScrollerProvider autoScroll defaultScrollPosition='end'>
         <MessageScroller>
-          <MessageScrollerViewport aria-label='Conversación'>
+          <MessageScrollerViewport
+            aria-label='Conversación'
+            preserveScrollOnPrepend
+          >
             <MessageScrollerContent
               aria-busy={loading}
               className='gap-4 px-3 py-4 sm:px-6'
@@ -173,6 +203,18 @@ export function ConversationThread({
                     Escribe el primero para iniciar la conversación con{' '}
                     {customerName}.
                   </p>
+                </div>
+              )}
+
+              {!loading && hasOlder && (
+                <div
+                  ref={sentinel}
+                  aria-hidden
+                  className='flex h-4 items-center justify-center'
+                >
+                  {isLoadingOlder && (
+                    <Loader2 className='text-muted-foreground size-4 animate-spin' />
+                  )}
                 </div>
               )}
 

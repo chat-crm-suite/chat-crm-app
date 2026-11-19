@@ -228,6 +228,9 @@ function ConversationPane({ chat }: { chat: Chat }) {
           messages={thread.messages}
           channelType={channelType}
           loading={thread.isLoading}
+          hasOlder={thread.hasOlder}
+          isLoadingOlder={thread.isLoadingOlder}
+          onLoadOlder={thread.loadOlder}
           customerName={customerName}
           currentMemberId={memberId ?? undefined}
           currentMemberName={memberName}

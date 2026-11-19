@@ -4,8 +4,10 @@ import {
   applyAttachmentPatch,
   applyStatusPatch,
   applyUploadProgress,
+  mapPages,
   markMessageFailed,
   markMessagePending,
+  upsertIntoPages,
   upsertMessage,
 } from './thread-state'
 
@@ -293,5 +295,47 @@ describe('local send state', () => {
 
     expect(thread[0].status).toBe('failed')
     expect(thread[0].local).toEqual({ previewUrl: 'blob:local', progress: undefined })
+  })
+})
+
+describe('pages', () => {
+  const older = () =>
+    makeMessage({ id: 'm-1', timestamp: new Date('2026-10-06T09:00:00') })
+  const newer = () =>
+    makeMessage({ id: 'm-2', timestamp: new Date('2026-10-06T10:00:00') })
+
+  it('patches only the page that holds the row', () => {
+    const newestPage = { items: [newer()], nextCursor: null }
+    const olderPage = { items: [older()], nextCursor: 'm-1' }
+
+    const next = mapPages([newestPage, olderPage], (items) =>
+      markMessagePending(items, { id: 'm-1' })
+    )
+
+    expect(next[0]).toBe(newestPage)
+    expect(next[1].items[0]).toMatchObject({ id: 'm-1', status: 'pending' })
+  })
+
+  it('adds a message nobody has seen to the newest page', () => {
+    const newestPage = { items: [newer()], nextCursor: null }
+    const olderPage = { items: [older()], nextCursor: 'm-1' }
+
+    const next = upsertIntoPages(
+      [newestPage, olderPage],
+      makeMessage({ id: 'm-3', timestamp: new Date('2026-10-06T11:00:00') })
+    )
+
+    expect(next[0].items.map((message) => message.id)).toEqual(['m-2', 'm-3'])
+    expect(next[1]).toBe(olderPage)
+  })
+
+  it('reconciles a known message on its own page instead of duplicating it', () => {
+    const newestPage = { items: [newer()], nextCursor: null }
+    const olderPage = { items: [older()], nextCursor: 'm-1' }
+
+    const next = upsertIntoPages([newestPage, olderPage], older())
+
+    expect(next[0].items).toHaveLength(1)
+    expect(next[1].items).toHaveLength(1)
   })
 })
