@@ -404,6 +404,7 @@ describe('useChatThread', () => {
 
       await waitFor(() => expect(t.hook.result.current.hasOlder).toBe(true))
       expect(t.hook.result.current.isLoadingOlder).toBe(false)
+      expect(t.hook.result.current.pageStarts).toEqual(new Set(['m-2']))
 
       mocks.getMessages.mockResolvedValueOnce({ items: [oldest], nextCursor: null })
       act(() => t.hook.result.current.loadOlder())
@@ -417,6 +418,10 @@ describe('useChatThread', () => {
       expect(
         t.hook.result.current.messages.map((message) => message.id)
       ).toEqual(['m-1', 'm-2'])
+      // Both page boundaries stay: the old first row must not merge on prepend.
+      expect(t.hook.result.current.pageStarts).toEqual(
+        new Set(['m-1', 'm-2'])
+      )
       expect(mocks.getMessages).toHaveBeenLastCalledWith('c-1', 'm-2')
       await waitFor(() =>
         expect(t.hook.result.current.hasOlder).toBe(false)

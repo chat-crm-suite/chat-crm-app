@@ -42,6 +42,14 @@ export interface ChatThreadIdentity {
   sender: { id: string; type: MessageSenderType }
 }
 
+/** Flattened history (oldest first) plus the oldest id of every loaded page. */
+interface ChatThreadData {
+  messages: ChatMessage[]
+  pageStarts: Set<string>
+}
+
+const EMPTY_PAGE_STARTS = new Set<string>()
+
 /** How long a send waits for the API to confirm it is queued. */
 export const SEND_ACK_TIMEOUT_MS = 8000
 /** Files uploading at once; sends still leave in the order they were asked. */
@@ -91,9 +99,17 @@ export function useChatThread(
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: !!conversationId,
-    // Pages arrive newest first; the thread paints oldest first.
-    select: (data) =>
-      sortChronologically(data.pages.flatMap((page) => page.items)),
+    // Pages arrive newest first; the thread paints oldest first. The oldest
+    // message of each page marks a row boundary so a prepend cannot merge into
+    // the previous first row (the scroller detects prepends by its movement).
+    select: (data): ChatThreadData => ({
+      messages: sortChronologically(data.pages.flatMap((page) => page.items)),
+      pageStarts: new Set(
+        data.pages
+          .map((page) => page.items.at(-1)?.id)
+          .filter((id): id is string => !!id)
+      ),
+    }),
   })
 
   /**
@@ -356,7 +372,9 @@ export function useChatThread(
   }, [hasNextPage, isFetchingNextPage, fetchNextPage])
 
   return {
-    messages: query.data ?? [],
+    messages: query.data?.messages ?? [],
+    /** The oldest id of each loaded page; the thread starts a row there. */
+    pageStarts: query.data?.pageStarts ?? EMPTY_PAGE_STARTS,
     isLoading: query.isLoading,
     /** More history above the first loaded page. */
     hasOlder: query.hasNextPage,

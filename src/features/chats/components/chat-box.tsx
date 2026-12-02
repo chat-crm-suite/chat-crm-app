@@ -226,6 +226,7 @@ function ConversationPane({ chat }: { chat: Chat }) {
 
         <ConversationThread
           messages={thread.messages}
+          pageStarts={thread.pageStarts}
           channelType={channelType}
           loading={thread.isLoading}
           hasOlder={thread.hasOlder}
