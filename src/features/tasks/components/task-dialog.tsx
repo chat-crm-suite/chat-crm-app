@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Controller, useForm } from 'react-hook-form'
 import { MessageSquare, Pencil, RotateCcw, XCircle } from 'lucide-react'
 import {
   CreateTaskSchema,
+  TASK_MUTABLE_STATUSES,
   TASK_PRIORITIES,
   UpdateTaskSchema,
   type CreateTaskInput,
@@ -15,7 +15,6 @@ import {
 import { useCompanyTimezone } from '@/hooks/use-company-timezone'
 import { useMemberRole } from '@/hooks/use-member-role'
 import { fromZonedInputValue, formatInZone, toZonedInputValue } from '@/lib/datetime'
-import { searchCompanyMembers } from '@/services/chat.service'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -37,7 +36,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { Field } from '@/components/form-kit'
 import { StatusDot, type Tone } from '@/components/data-grid'
-import { memberDisplayName } from '@/features/chats/hooks/use-conversation-lifecycle'
+import { OwnerPicker } from '@/features/customers/components/owner-picker'
 import { contractResolver } from '@/features/workspace/form-utils'
 import {
   TASK_ORIGIN_LABEL,
@@ -48,6 +47,8 @@ import {
 import { useCompleteTask, useCreateTask, useUpdateTask } from '../task-queries'
 import { CustomerPicker } from './customer-picker'
 import { DateTimePicker } from './date-time-picker'
+
+type EditableStatus = (typeof TASK_MUTABLE_STATUSES)[number]
 
 const STATUS_TONE: Record<TaskStatus, Tone> = {
   open: 'neutral',
@@ -63,6 +64,7 @@ type FormValues = {
   title: string
   description: string
   priority: TaskPriority
+  status: TaskStatus
   dueAt: string
   assigneeMemberId: string
   customerId: string
@@ -73,6 +75,7 @@ const fromTask = (task: Task, timeZone: string): FormValues => ({
   title: task.title,
   description: task.description ?? '',
   priority: task.priority,
+  status: task.status,
   dueAt: task.dueAt ? toZonedInputValue(task.dueAt, timeZone) : '',
   assigneeMemberId: task.assignee.memberId,
   customerId: task.customer?.id ?? '',
@@ -117,6 +120,7 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
       title: '',
       description: '',
       priority: 'medium',
+      status: 'open',
       dueAt: '',
       assigneeMemberId: memberId ?? '',
       customerId: link?.customerId ?? '',
@@ -137,6 +141,7 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
             title: '',
             description: '',
             priority: 'medium',
+            status: 'open',
             dueAt: '',
             assigneeMemberId: memberId ?? '',
             customerId: link?.customerId ?? '',
@@ -144,13 +149,6 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
           }
     )
   }, [open, task, memberId, reset, timeZone, link?.customerId, link?.customerName])
-
-  const members = useQuery({
-    queryKey: ['company-members', 'all'],
-    queryFn: () => searchCompanyMembers(''),
-    enabled: open && canSupervise && mode === 'edit',
-    staleTime: 60_000,
-  })
 
   const submit = form.handleSubmit(async () => {
     const values = form.getValues()
@@ -160,6 +158,9 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
           title: values.title,
           description: values.description.trim() || null,
           priority: values.priority,
+          ...(task.status !== 'transferred' && values.status !== task.status
+            ? { status: values.status as EditableStatus }
+            : {}),
           dueAt: values.dueAt
             ? fromZonedInputValue(values.dueAt, timeZone) ?? new Date(values.dueAt)
             : null,
@@ -479,6 +480,36 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
               </Field>
             </div>
 
+            {task && (
+              <Field label={copy.status}>
+                {task.status === 'transferred' ? (
+                  <Input value={TASK_STATUS_LABEL.transferred} disabled />
+                ) : (
+                  <Controller
+                    control={form.control}
+                    name='status'
+                    render={({ field }) => (
+                      <Select
+                        value={field.value}
+                        onValueChange={field.onChange}
+                      >
+                        <SelectTrigger className='w-full'>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {TASK_MUTABLE_STATUSES.map((status) => (
+                            <SelectItem key={status} value={status}>
+                              {TASK_STATUS_LABEL[status]}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                )}
+              </Field>
+            )}
+
             <Field label={copy.customerLabel} optional>
               <Controller
                 control={form.control}
@@ -507,28 +538,14 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
                   control={form.control}
                   name='assigneeMemberId'
                   render={({ field }) => (
-                    <Select
+                    <OwnerPicker
                       value={field.value}
-                      onValueChange={field.onChange}
+                      valueLabel={task?.assignee.name ?? copy.me}
+                      placeholder={copy.formAssignee}
                       disabled={isTicket}
-                    >
-                      <SelectTrigger className='w-full'>
-                        <SelectValue placeholder={copy.me} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {memberId &&
-                          !members.data?.some((m) => m.id === memberId) && (
-                            <SelectItem value={memberId}>{copy.me}</SelectItem>
-                          )}
-                        {(members.data ?? []).map((member) => (
-                          <SelectItem key={member.id} value={member.id}>
-                            {member.id === memberId
-                              ? `${copy.me} (${member.username})`
-                              : memberDisplayName(member)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      aria-label={copy.formAssignee}
+                      onChange={(id) => field.onChange(id ?? '')}
+                    />
                   )}
                 />
               </Field>

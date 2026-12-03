@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { es } from 'date-fns/locale'
 import { CalendarDays, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
@@ -11,7 +12,8 @@ const pad = (value: number) => String(value).padStart(2, '0')
 
 /** `YYYY-MM-DDTHH:mm` -> local calendar date (noon avoids DST edges). */
 function parseDate(value: string): Date | undefined {
-  const [year, month, day] = value.split('-').map(Number)
+  const [datePart] = value.split('T')
+  const [year, month, day] = datePart.split('-').map(Number)
   return year && month && day ? new Date(year, month - 1, day, 12) : undefined
 }
 
@@ -94,6 +96,7 @@ export function DateTimePicker({
       <PopoverContent className='w-auto p-0' align='start'>
         <Calendar
           mode='single'
+          locale={es}
           selected={selected}
           defaultMonth={selected}
           onSelect={(date) => {
@@ -102,8 +105,8 @@ export function DateTimePicker({
             setOpen(false)
           }}
         />
-        <div className='flex items-end gap-3 border-t p-3'>
-          <div className='space-y-1.5'>
+        <div className='space-y-2 border-t p-3'>
+          <div className='flex items-center gap-2'>
             <Label htmlFor={id ? `${id}-time` : undefined} className='text-xs'>
               Hora
             </Label>
@@ -112,11 +115,11 @@ export function DateTimePicker({
               type='time'
               value={time || '18:00'}
               onChange={(event) => commit(selected, event.target.value)}
-              className='h-9 w-32'
+              className='h-8 w-28'
             />
           </div>
-          <p className='text-muted-foreground ms-auto text-xs'>
-            Sin hora: fin del día
+          <p className='text-muted-foreground text-[11px]'>
+            Sin hora se guarda como 18:00 (fin del día).
           </p>
         </div>
       </PopoverContent>

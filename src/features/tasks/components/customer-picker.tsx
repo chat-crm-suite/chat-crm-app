@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Check, Search, UserRoundPlus, UserRoundSearch, X } from 'lucide-react'
+import { Check, UserRoundPlus, UserRoundSearch, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { CreateCustomerInput, CustomerResponse } from '@chat-crm/contracts'
 import {
@@ -20,6 +20,7 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command'
+import { MonogramAvatar } from '@/components/data-grid'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -80,7 +81,7 @@ export function CustomerPicker({
   const matches = useQuery({
     queryKey: ['customers', 'search', term],
     queryFn: () => searchCustomers(term),
-    enabled: open && term.trim().length > 0 && !creating,
+    enabled: open && !creating,
     staleTime: 30_000,
   })
 
@@ -217,14 +218,10 @@ export function CustomerPicker({
               value={query}
               onValueChange={search}
               placeholder={copy.searchCustomer}
+              className='h-9 py-0'
             />
             <CommandList>
-              {query.trim().length === 0 ? (
-                <div className='text-muted-foreground flex items-center gap-2 px-3 py-6 text-sm'>
-                  <Search className='size-4' aria-hidden />
-                  {copy.searchCustomer}
-                </div>
-              ) : matches.isPending ? (
+              {matches.isPending ? (
                 <div className='text-muted-foreground px-3 py-6 text-sm'>
                   Buscando…
                 </div>
@@ -239,30 +236,42 @@ export function CustomerPicker({
                           value={customer.id}
                           onSelect={() => pick(customer)}
                         >
+                          <MonogramAvatar
+                            size='sm'
+                            name={nameOf(customer)}
+                            tintKey={customer.id}
+                            src={customer.avatarUrl ?? undefined}
+                          />
+                          <div className='min-w-0 flex-1'>
+                            <span className='block truncate'>
+                              {nameOf(customer)}
+                            </span>
+                            {customer.phoneNumber && (
+                              <span className='text-muted-foreground block truncate text-xs'>
+                                {customer.phoneNumber}
+                              </span>
+                            )}
+                          </div>
                           <Check
                             className={cn(
-                              'size-4',
+                              'ms-auto size-4',
                               customer.id === customerId
                                 ? 'opacity-100'
                                 : 'opacity-0'
                             )}
                           />
-                          <span className='truncate'>{nameOf(customer)}</span>
-                          {customer.phoneNumber && (
-                            <span className='text-muted-foreground ms-auto text-xs'>
-                              {customer.phoneNumber}
-                            </span>
-                          )}
                         </CommandItem>
                       ))}
                     </CommandGroup>
                   )}
-                  <CommandGroup>
-                    <CommandItem value='__create' onSelect={startCreating}>
-                      <UserRoundPlus className='size-4' />
-                      {copy.createCustomer} «{query.trim()}»
-                    </CommandItem>
-                  </CommandGroup>
+                  {query.trim().length > 0 && (
+                    <CommandGroup>
+                      <CommandItem value='__create' onSelect={startCreating}>
+                        <UserRoundPlus className='size-4' />
+                        {copy.createCustomer} «{query.trim()}»
+                      </CommandItem>
+                    </CommandGroup>
+                  )}
                 </>
               )}
             </CommandList>
