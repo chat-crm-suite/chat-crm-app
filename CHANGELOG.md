@@ -1,3 +1,25 @@
+## 2.5.0 (2026-12-03)
+
+### Feat
+
+- ✨ add natural language due date picker
+- ✨ rebuild tasks as a ticket table with detail dialog
+- ✨ load chat history with reverse infinite scroll
+- distinguish missing WhatsApp sending token vs webhook in banner
+
+### Fix
+
+- 🐛 make task due dates date-only and align the form
+- 🐛 fix task date picker, status editing and people pickers
+- :bug: keep chat history anchored while loading older
+- 🌐 localize thread date separators
+
+### Chore
+
+- :white_check_mark: run vitest on the thread pool
+- :white_check_mark: run vitest on the thread pool
+- :wrench: ignore graphify-out directory
+
 ## 2.4.0 (2026-10-29)
 
 ### Feat

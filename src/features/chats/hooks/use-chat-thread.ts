@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  useInfiniteQuery,
+  useQueryClient,
+  type InfiniteData,
+} from '@tanstack/react-query'
 import {
   SendMessageAckSchema,
   type ConversationMessageAttachmentPatch,
@@ -22,13 +26,14 @@ import {
   applyAttachmentPatch,
   applyStatusPatch,
   applyUploadProgress,
+  mapPages,
   markMessageFailed,
   markMessagePending,
   sortChronologically,
-  upsertMessage,
+  upsertIntoPages,
 } from '../lib/thread-state'
 import { uploadErrorMessage } from '../lib/upload-errors'
-import type { ChatMessage } from '../types/chat.domain'
+import type { ChatMessage, MessagesPage } from '../types/chat.domain'
 import { ChatSocketEvents as Events } from '../types/socket.api'
 
 /** Send context of the open conversation (company and acting member). */
@@ -36,6 +41,14 @@ export interface ChatThreadIdentity {
   companyId?: string | null
   sender: { id: string; type: MessageSenderType }
 }
+
+/** Flattened history (oldest first) plus the oldest id of every loaded page. */
+interface ChatThreadData {
+  messages: ChatMessage[]
+  pageStarts: Set<string>
+}
+
+const EMPTY_PAGE_STARTS = new Set<string>()
 
 /** How long a send waits for the API to confirm it is queued. */
 export const SEND_ACK_TIMEOUT_MS = 8000
@@ -79,18 +92,49 @@ export function useChatThread(
   const sendChain = useRef<Promise<void>>(Promise.resolve())
   const uploadSlots = useRef(createSlots(MAX_PARALLEL_UPLOADS))
 
-  const query = useQuery({
+  const query = useInfiniteQuery({
     queryKey: ['chat', conversationId, 'messages'],
-    queryFn: () => api.queries.messages.get(conversationId as string),
+    queryFn: ({ pageParam }) =>
+      api.queries.messages.get(conversationId as string, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: !!conversationId,
-    select: sortChronologically,
+    // Pages arrive newest first; the thread paints oldest first. The oldest
+    // message of each page marks a row boundary so a prepend cannot merge into
+    // the previous first row (the scroller detects prepends by its movement).
+    select: (data): ChatThreadData => ({
+      messages: sortChronologically(data.pages.flatMap((page) => page.items)),
+      pageStarts: new Set(
+        data.pages
+          .map((page) => page.items.at(-1)?.id)
+          .filter((id): id is string => !!id)
+      ),
+    }),
   })
 
+  /**
+   * Patches every loaded page: a status tick or an upload progress belongs to
+   * the page that holds the row, and the mutators leave the others untouched.
+   */
   const updateThread = useCallback(
     (update: (messages: ChatMessage[]) => ChatMessage[]) => {
-      queryClient.setQueryData<ChatMessage[]>(
+      queryClient.setQueryData<InfiniteData<MessagesPage, string | undefined>>(
         ['chat', conversationId, 'messages'],
-        (current = []) => update(current)
+        (current) =>
+          current ? { ...current, pages: mapPages(current.pages, update) } : current
+      )
+    },
+    [queryClient, conversationId]
+  )
+
+  const upsert = useCallback(
+    (message: ChatMessage) => {
+      queryClient.setQueryData<InfiniteData<MessagesPage, string | undefined>>(
+        ['chat', conversationId, 'messages'],
+        (current) =>
+          current
+            ? { ...current, pages: upsertIntoPages(current.pages, message) }
+            : current
       )
     },
     [queryClient, conversationId]
@@ -123,7 +167,7 @@ export function useChatThread(
 
     const handleBroadcast = (message: ChatMessage) => {
       if (message.conversationId !== conversationId) return
-      updateThread((current) => upsertMessage(current, message))
+      upsert(message)
     }
 
     const handleStatus = (patch: ConversationMessageStatusPatch) => {
@@ -145,7 +189,7 @@ export function useChatThread(
       socket.off(Events.messageStatus, handleStatus)
       socket.off(Events.messageAttachment, handleAttachment)
     }
-  }, [socket, conversationId, updateThread])
+  }, [socket, conversationId, upsert, updateThread])
 
   // Local previews live as long as the conversation stays open.
   useEffect(() => {
@@ -272,22 +316,20 @@ export function useChatThread(
         previewUrl: hasFile(draft) ? previewUrl : undefined,
       })
 
-      updateThread((current) =>
-        upsertMessage(current, {
-          id: clientMessageId,
-          conversationId,
-          clientMessageId,
-          timestamp: new Date(),
-          status: 'pending',
-          sender: { id: senderId, type: senderType },
-          msg: optimisticView(draft),
-          ...(previewUrl ? { local: { previewUrl, progress: 0 } } : {}),
-        })
-      )
+      upsert({
+        id: clientMessageId,
+        conversationId,
+        clientMessageId,
+        timestamp: new Date(),
+        status: 'pending',
+        sender: { id: senderId, type: senderType },
+        msg: optimisticView(draft),
+        ...(previewUrl ? { local: { previewUrl, progress: 0 } } : {}),
+      })
 
       deliver(clientMessageId)
     },
-    [socket, conversationId, updateThread, senderId, senderType, deliver]
+    [socket, conversationId, upsert, senderId, senderType, deliver]
   )
 
   const retry = useCallback(
@@ -321,9 +363,24 @@ export function useChatThread(
     [socket, conversationId, updateThread, deliver]
   )
 
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = query
+
+  const loadOlder = useCallback(() => {
+    // The sentinel can fire again before the page lands; one request at a time.
+    if (!hasNextPage || isFetchingNextPage) return
+    void fetchNextPage()
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+
   return {
-    messages: query.data ?? [],
+    messages: query.data?.messages ?? [],
+    /** The oldest id of each loaded page; the thread starts a row there. */
+    pageStarts: query.data?.pageStarts ?? EMPTY_PAGE_STARTS,
     isLoading: query.isLoading,
+    /** More history above the first loaded page. */
+    hasOlder: query.hasNextPage,
+    /** A page of older messages is on its way. */
+    isLoadingOlder: query.isFetchingNextPage,
+    loadOlder,
     send,
     retry,
   }

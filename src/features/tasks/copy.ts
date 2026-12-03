@@ -1,4 +1,5 @@
 import type {
+  TaskOrigin,
   TaskPriority,
   TaskStatus,
   WorkSignalKind,
@@ -8,8 +9,15 @@ import type {
 
 export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   open: 'Abierta',
+  in_progress: 'En curso',
   done: 'Completada',
   cancelled: 'Cancelada',
+  transferred: 'Transferida',
+}
+
+export const TASK_ORIGIN_LABEL: Record<TaskOrigin, string> = {
+  ticket: 'Chat',
+  manual: 'Manual',
 }
 
 export const TASK_PRIORITY_LABEL: Record<TaskPriority, string> = {
@@ -32,11 +40,11 @@ export const SIGNAL_HINT: Record<WorkSignalKind, string> = {
 }
 
 export const copy = {
-  title: 'Mi trabajo',
-  description: 'Tus avisos y tareas pendientes en un solo lugar.',
+  title: 'Tareas',
+  description: 'Tus tareas y los tickets de tus chats en un solo lugar.',
   tabMine: 'Mi trabajo',
   tabTeam: 'Equipo',
-  teamDescription: 'Avisos y tareas de todo el equipo.',
+  teamDescription: 'Tareas y tickets de todo el equipo.',
   allAgents: 'Todos los agentes',
   agentFilter: 'Filtrar por agente',
   signalsTitle: 'Avisos',
@@ -74,11 +82,67 @@ export const copy = {
   takeError: 'No se pudo tomar el chat',
   taken: 'Chat asignado a tu nombre',
 
+  // Tabs and table
+  tabTasks: 'Tareas',
+  tabSignals: 'Avisos',
+  scopeMine: 'Mis tareas',
+  scopeTeam: 'Equipo',
+  searchPlaceholder: 'Buscar por título o cliente',
+  filterStatus: 'Estado',
+  filterPriority: 'Prioridad',
+  filterAssignee: 'Responsable',
+  filterOrigin: 'Origen',
+  filterOverdue: 'Vencidas',
+  allStatuses: 'Todas',
+  statusPending: 'Pendientes',
+  originTicket: 'Tickets de chat',
+  originManual: 'Tareas internas',
+  columnCustomer: 'Cliente / chat',
+  columnUpdated: 'Actualizado',
+  columnOrigin: 'Origen',
+  noLink: 'Sin vínculo',
+  noAssignee: 'Sin responsable',
+  tableEmpty: 'No hay tareas con estos filtros.',
+  tableEmptyHint: 'Prueba con otros filtros o crea una tarea.',
+  resetFilters: 'Limpiar filtros',
+
+  // Ticket / detail dialog
+  taskView: 'Detalle de la tarea',
+  resolution: 'Resolución',
+  resolutionPlaceholder: 'Cómo concluyó, qué se hizo, qué quedó pendiente…',
+  resolutionHint: 'Se guarda como historial del cliente.',
+  completePrompt: '¿Cómo concluyó esta tarea?',
+  confirmComplete: 'Completar tarea',
+  transferHint:
+    'Este ticket sigue al chat: para cambiar el responsable, transfiere el chat.',
+  createdAt: 'Creada',
+  completedBy: 'Completada por',
+  linkChat: 'Abrir chat',
+  linkCustomer: 'Ver cliente',
+  editTaskShort: 'Editar',
+  noResolution: 'Sin resolución registrada.',
+  reopenTicketHint: 'El historial del chat queda en el ticket anterior.',
+
+  // Customer picker
+  customerLabel: 'Cliente relacionado',
+  chooseCustomer: 'Vincular cliente',
+  searchCustomer: 'Buscar por nombre, teléfono o email…',
+  noCustomerResults: 'No se encontró ningún cliente.',
+  createCustomer: 'Crear cliente',
+  newCustomerName: 'Nombre visible',
+  newCustomerPhone: 'Teléfono',
+  newCustomerCreate: 'Crear y vincular',
+  customerExists: 'Ese teléfono ya existe en el sistema.',
+  customerSearchError: 'No se pudieron buscar clientes.',
+
   // Form
   formTitle: 'Título',
   formTitlePlaceholder: 'Qué hay que hacer',
   formDescription: 'Descripción',
   formDue: 'Fecha límite',
+  formDuePlaceholder: 'Mañana, en 2 días, 15 dic…',
+  pickDate: 'Elegir fecha',
+  clearDate: 'Quitar fecha',
   formPriority: 'Prioridad',
   formAssignee: 'Asignar a',
   formLinkedChat: (name: string) => `Vinculada al chat con ${name}`,

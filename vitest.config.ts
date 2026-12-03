@@ -19,6 +19,10 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // jsdom setup is heavy: the fork pool times out starting workers, threads
+    // do not. Cap at half the cores; auto workers also time out.
+    pool: 'threads',
+    maxWorkers: '50%',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     // `src/**` covers the app; `scripts/**/*.spec.mjs` covers the build-time

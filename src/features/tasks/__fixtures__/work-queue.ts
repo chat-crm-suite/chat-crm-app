@@ -13,7 +13,7 @@ const at = (hoursFromNow: number) => new Date(now + hoursFromNow * HOUR)
 const ana = { memberId: 'm-ana', name: 'Ana Torres' }
 const luis = { memberId: 'm-luis', name: 'Luis Quispe' }
 
-export const FIXTURE_TASKS = TaskSchema.array().parse([
+const TASKS = [
   {
     id: 'task-1',
     title: 'Enviar factura con RUC a Rosa',
@@ -90,7 +90,17 @@ export const FIXTURE_TASKS = TaskSchema.array().parse([
     createdAt: at(-26),
     updatedAt: at(-19),
   },
-])
+]
+
+/** Defaults the fixture list omits; every task is manual unless it says otherwise. */
+export const FIXTURE_TASKS = TaskSchema.array().parse(
+  TASKS.map((task) => ({
+    origin: 'manual',
+    resolution: null,
+    completedBy: null,
+    ...task,
+  }))
+)
 
 export const FIXTURE_WORK_QUEUE = WorkQueueResponseSchema.parse({
   tasks: FIXTURE_TASKS.filter((task) => task.status === 'open'),

@@ -3,6 +3,7 @@ import type { NotificationItem } from '@chat-crm/contracts'
 /** Where a notification takes you, and the label of its toast action. */
 export type NotificationTarget =
   | { to: '/chats'; search: { conversation: string }; label: string }
+  | { to: '/tasks'; search: { task: string }; label: string }
   | { to: '/tasks'; label: string }
   | { to: '/settings/integrations/whatsapp'; label: string }
   | { to: '/'; label: string }
@@ -25,7 +26,9 @@ export function notificationTarget(
         : null
     case 'task_assigned':
     case 'task_due':
-      return { to: '/tasks', label: 'Ver tareas' }
+      return data.taskId
+        ? { to: '/tasks', search: { task: data.taskId }, label: 'Ver tarea' }
+        : { to: '/tasks', label: 'Ver tareas' }
     case 'channel_down':
       return { to: '/settings/integrations/whatsapp', label: 'Revisar canal' }
     case 'spend_budget':

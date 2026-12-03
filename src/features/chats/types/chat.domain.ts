@@ -28,6 +28,15 @@ export interface LocalSendState {
 export type ChatMessage = ConversationMessage & { local?: LocalSendState }
 
 /**
+ * One page of a thread, newest first (`GET /conversations/:id/messages`).
+ * `nextCursor` is the id to ask for the page right above it.
+ */
+export interface MessagesPage {
+  items: ChatMessage[]
+  nextCursor: string | null
+}
+
+/**
  * Tabs of the chat list:
  * - `mine`: assigned to me (`GET /conversations?scope=mine`);
  * - `queue`: unassigned, anyone can take them;

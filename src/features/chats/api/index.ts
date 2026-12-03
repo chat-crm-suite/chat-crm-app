@@ -10,8 +10,8 @@ export const api = {
       search: searchClient,
     },
     messages: {
-      get: (conversationId: string) =>
-        getMessagesByConversationId(conversationId),
+      get: (conversationId: string, before?: string | null) =>
+        getMessagesByConversationId(conversationId, before),
     },
   },
   commands: {
