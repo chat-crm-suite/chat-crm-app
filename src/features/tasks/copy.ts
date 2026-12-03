@@ -141,8 +141,6 @@ export const copy = {
   formDescription: 'Descripción',
   formDue: 'Fecha límite',
   formDuePlaceholder: 'Mañana, en 2 días, 15 dic…',
-  duePreview: (date: string) => `Se guardará para ${date}.`,
-  dueEmptyPreview: 'Sin fecha límite.',
   pickDate: 'Elegir fecha',
   clearDate: 'Quitar fecha',
   formPriority: 'Prioridad',

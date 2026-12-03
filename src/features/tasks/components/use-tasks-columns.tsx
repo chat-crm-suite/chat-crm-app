@@ -45,9 +45,6 @@ function Due({ task }: { task: Task }) {
       {formatInZone(task.dueAt, timeZone, {
         day: 'numeric',
         month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
       })}
       {task.overdue && <span className='sr-only'> ({copy.overdue})</span>}
     </span>

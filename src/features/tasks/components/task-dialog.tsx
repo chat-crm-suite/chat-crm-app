@@ -299,9 +299,6 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
                       day: 'numeric',
                       month: 'short',
                       year: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      hourCycle: 'h23',
                     })
                   : copy.noDue}
               </Row>
@@ -499,7 +496,7 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
               <Textarea {...form.register('description')} maxLength={2000} />
             </Field>
             <div className='grid gap-5 sm:grid-cols-2'>
-              <Field className="w-1/3" label={copy.formPriority}>
+              <Field label={copy.formPriority}>
                 <Controller
                   control={form.control}
                   name='priority'
@@ -519,7 +516,7 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
                   )}
                 />
               </Field>
-              <Field className="w-full" label={copy.formDue} optional error={errors.dueAt?.message}>
+              <Field label={copy.formDue} optional error={errors.dueAt?.message}>
                 <Controller
                   control={form.control}
                   name='dueAt'
