@@ -25,7 +25,9 @@ import {
 import { Progress } from '@/components/ui/progress'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
+import { TASK_STATUS_LABEL } from '@/features/tasks/copy'
 import { useCompleteTask, useTasks } from '@/features/tasks/task-queries'
+import { useMemberRole } from '@/hooks/use-member-role'
 import { PRIORITY_LABEL, copy } from '../../copy'
 import { useNow } from '../../hooks/use-now'
 import type { CaseActions } from '../../lib/conversation-assignment'
@@ -188,9 +190,14 @@ function WindowMeter({
   )
 }
 
-/** Open tasks linked to this chat, with a one-tap "Completar". */
+/** Active ticket(s) of this chat plus the last closed ones, one tap to complete. */
 function ChatTasks({ conversationId }: { conversationId: string }) {
-  const tasks = useTasks({ conversationId, status: 'open' })
+  const { canSupervise } = useMemberRole()
+  const tasks = useTasks({
+    conversationId,
+    scope: canSupervise ? 'all' : 'mine',
+    limit: 10,
+  })
   const complete = useCompleteTask()
   const timeZone = useCompanyTimezone()
 
@@ -206,40 +213,67 @@ function ChatTasks({ conversationId }: { conversationId: string }) {
     return <p className='text-muted-foreground text-xs'>{copy.tasksEmpty}</p>
   }
 
+  const active = tasks.data.filter(
+    (task) => task.status === 'open' || task.status === 'in_progress'
+  )
+  const recent = tasks.data
+    .filter((task) => !active.includes(task))
+    .slice(0, 3)
+
   return (
-    <ul className='space-y-1'>
-      {tasks.data.map((task) => (
-        <li key={task.id} className='flex items-start gap-2 text-xs'>
-          <Checkbox
-            className='mt-0.5'
-            aria-label={`Completar: ${task.title}`}
-            disabled={complete.isPending}
-            onCheckedChange={(checked) => {
-              if (checked) complete.mutate(task)
-            }}
-          />
-          <span className='min-w-0 flex-1'>
-            <span className='block truncate font-medium'>{task.title}</span>
-            {task.dueAt && (
-              <span
-                className={cn(
-                  'tabular-nums',
-                  task.overdue ? 'text-destructive' : 'text-muted-foreground'
+    <div className='space-y-3'>
+      {active.length > 0 && (
+        <ul className='space-y-1'>
+          {active.map((task) => (
+            <li key={task.id} className='flex items-start gap-2 text-xs'>
+              <Checkbox
+                className='mt-0.5'
+                aria-label={`Completar: ${task.title}`}
+                disabled={complete.isPending}
+                onCheckedChange={(checked) => {
+                  if (checked) complete.mutate(task)
+                }}
+              />
+              <span className='min-w-0 flex-1'>
+                <span className='block truncate font-medium'>{task.title}</span>
+                {task.dueAt && (
+                  <span
+                    className={cn(
+                      'tabular-nums',
+                      task.overdue ? 'text-destructive' : 'text-muted-foreground'
+                    )}
+                  >
+                    {formatInZone(task.dueAt, timeZone, {
+                      day: 'numeric',
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      hourCycle: 'h23',
+                    })}
+                  </span>
                 )}
-              >
-                {formatInZone(task.dueAt, timeZone, {
-                  day: 'numeric',
-                  month: 'short',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  hourCycle: 'h23',
-                })}
               </span>
-            )}
-          </span>
-        </li>
-      ))}
-    </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+      {recent.length > 0 && (
+        <ul className='space-y-1 border-t pt-2'>
+          {recent.map((task) => (
+            <li key={task.id} className='text-muted-foreground text-xs'>
+              <span className='block truncate'>
+                {TASK_STATUS_LABEL[task.status]}: {task.title}
+              </span>
+              {task.resolution && (
+                <span className='block truncate text-[11px]'>
+                  {task.resolution}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
 

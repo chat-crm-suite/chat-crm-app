@@ -99,6 +99,7 @@ export const copy = {
     owner: 'Responsable',
     tags: 'Etiquetas',
     conversations: 'Conversaciones',
+    tasks: 'Tareas',
     openConversation: 'Abrir conversación',
     noOpenConversation: 'No hay una conversación abierta.',
     edit: 'Editar',

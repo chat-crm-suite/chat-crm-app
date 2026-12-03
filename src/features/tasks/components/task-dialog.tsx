@@ -1,9 +1,8 @@
-import { useEffect } from 'react'
-import { useCompanyTimezone } from '@/hooks/use-company-timezone'
-import { fromZonedInputValue, toZonedInputValue } from '@/lib/datetime'
-import { Controller, useForm } from 'react-hook-form'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { searchCompanyMembers } from '@/services/chat.service'
+import { Link } from '@tanstack/react-router'
+import { Controller, useForm } from 'react-hook-form'
+import { MessageSquare, Pencil, RotateCcw, XCircle } from 'lucide-react'
 import {
   CreateTaskSchema,
   TASK_PRIORITIES,
@@ -11,9 +10,23 @@ import {
   type CreateTaskInput,
   type Task,
   type TaskPriority,
+  type TaskStatus,
 } from '@chat-crm/contracts'
+import { useCompanyTimezone } from '@/hooks/use-company-timezone'
 import { useMemberRole } from '@/hooks/use-member-role'
+import { fromZonedInputValue, formatInZone, toZonedInputValue } from '@/lib/datetime'
+import { searchCompanyMembers } from '@/services/chat.service'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Separator } from '@/components/ui/separator'
 import {
   Select,
   SelectContent,
@@ -22,10 +35,29 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { Field, FormSheet } from '@/components/form-kit'
+import { Field } from '@/components/form-kit'
+import { StatusDot, type Tone } from '@/components/data-grid'
+import { memberDisplayName } from '@/features/chats/hooks/use-conversation-lifecycle'
 import { contractResolver } from '@/features/workspace/form-utils'
-import { TASK_PRIORITY_LABEL, copy } from '../copy'
-import { useCreateTask, useUpdateTask } from '../task-queries'
+import {
+  TASK_ORIGIN_LABEL,
+  TASK_PRIORITY_LABEL,
+  TASK_STATUS_LABEL,
+  copy,
+} from '../copy'
+import { useCompleteTask, useCreateTask, useUpdateTask } from '../task-queries'
+import { CustomerPicker } from './customer-picker'
+import { DateTimePicker } from './date-time-picker'
+
+const STATUS_TONE: Record<TaskStatus, Tone> = {
+  open: 'neutral',
+  in_progress: 'info',
+  done: 'positive',
+  cancelled: 'neutral',
+  transferred: 'neutral',
+}
+
+const ACTIVE: TaskStatus[] = ['open', 'in_progress']
 
 type FormValues = {
   title: string
@@ -33,18 +65,18 @@ type FormValues = {
   priority: TaskPriority
   dueAt: string
   assigneeMemberId: string
+  customerId: string
+  customerName: string
 }
-
-/** `<input type="datetime-local">` value of a date, in the company timezone. */
-const toLocalInput = (date: Date | null | undefined, timeZone: string) =>
-  date ? toZonedInputValue(date, timeZone) : ''
 
 const fromTask = (task: Task, timeZone: string): FormValues => ({
   title: task.title,
   description: task.description ?? '',
   priority: task.priority,
-  dueAt: toLocalInput(task.dueAt, timeZone),
+  dueAt: task.dueAt ? toZonedInputValue(task.dueAt, timeZone) : '',
   assigneeMemberId: task.assignee.memberId,
+  customerId: task.customer?.id ?? '',
+  customerName: task.customer?.displayName ?? task.conversation?.customerName ?? '',
 })
 
 export type TaskDialogLink = {
@@ -57,23 +89,27 @@ export type TaskDialogLink = {
 type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Present = edit this task; absent = create one. */
+  /** Present = open this task; absent = create one. */
   task?: Task | null
   /** Link of a new task (from a chat's ⋮ menu or rail). */
   link?: TaskDialogLink
 }
 
 /**
- * Create or edit one task. Agents create tasks for themselves; admins and
- * supervisors may assign them to anyone (the API refuses otherwise). Reused
- * from Mi trabajo, the chat ⋮ menu and the rail's "Tareas del chat".
+ * One shadcn dialog: read-only detail with actions (complete, reopen, cancel,
+ * open chat) and the same dialog switched to the edit form. Chat tickets keep
+ * their assignee and customer: transferring the chat is what moves them.
  */
 export function TaskDialog({ open, onOpenChange, task, link }: Props) {
   const { canSupervise, memberId } = useMemberRole()
   const create = useCreateTask()
   const update = useUpdateTask()
-  const editing = !!task
+  const complete = useCompleteTask()
   const timeZone = useCompanyTimezone()
+
+  const [mode, setMode] = useState<'view' | 'edit'>('view')
+  const [completing, setCompleting] = useState(false)
+  const [resolution, setResolution] = useState('')
 
   const form = useForm<FormValues>({
     resolver: contractResolver<FormValues>(CreateTaskSchema),
@@ -83,12 +119,17 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
       priority: 'medium',
       dueAt: '',
       assigneeMemberId: memberId ?? '',
+      customerId: link?.customerId ?? '',
+      customerName: link?.customerName ?? '',
     },
   })
   const { reset } = form
 
   useEffect(() => {
     if (!open) return
+    setMode(task ? 'view' : 'edit')
+    setCompleting(false)
+    setResolution(task?.resolution ?? '')
     reset(
       task
         ? fromTask(task, timeZone)
@@ -98,19 +139,19 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
             priority: 'medium',
             dueAt: '',
             assigneeMemberId: memberId ?? '',
+            customerId: link?.customerId ?? '',
+            customerName: link?.customerName ?? '',
           }
     )
-  }, [open, task, memberId, reset, timeZone])
+  }, [open, task, memberId, reset, timeZone, link?.customerId, link?.customerName])
 
   const members = useQuery({
     queryKey: ['company-members', 'all'],
     queryFn: () => searchCompanyMembers(''),
-    enabled: open && canSupervise,
+    enabled: open && canSupervise && mode === 'edit',
     staleTime: 60_000,
   })
 
-  // The resolver only validates: the raw form values (strings) are mapped to
-  // the create/update payloads here, then parsed by the shared schemas.
   const submit = form.handleSubmit(async () => {
     const values = form.getValues()
     try {
@@ -122,7 +163,13 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
           dueAt: values.dueAt
             ? fromZonedInputValue(values.dueAt, timeZone) ?? new Date(values.dueAt)
             : null,
-          ...(canSupervise && values.assigneeMemberId !== task.assignee.memberId
+          ...(task.origin === 'manual' &&
+          values.customerId !== (task.customer?.id ?? '')
+            ? { customerId: values.customerId || null }
+            : {}),
+          ...(canSupervise &&
+          task.origin === 'manual' &&
+          values.assigneeMemberId !== task.assignee.memberId
             ? { assigneeMemberId: values.assigneeMemberId }
             : {}),
         })
@@ -131,7 +178,7 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
         const input: CreateTaskInput = CreateTaskSchema.parse({
           title: values.title,
           ...(values.description.trim()
-            ? { description: values.description }
+            ? { description: values.description.trim() }
             : {}),
           priority: values.priority,
           ...(values.dueAt
@@ -146,10 +193,10 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
           values.assigneeMemberId !== memberId
             ? { assigneeMemberId: values.assigneeMemberId }
             : {}),
+          ...(values.customerId ? { customerId: values.customerId } : {}),
           ...(link?.conversationId
             ? { conversationId: link.conversationId }
             : {}),
-          ...(link?.customerId ? { customerId: link.customerId } : {}),
         })
         await create.mutateAsync(input)
       }
@@ -159,91 +206,360 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
     }
   })
 
+  const confirmComplete = async () => {
+    if (!task) return
+    try {
+      await complete.mutateAsync({
+        id: task.id,
+        ...(resolution.trim() ? { resolution: resolution.trim() } : {}),
+      })
+      onOpenChange(false)
+    } catch {
+      // The mutation already toasted the error.
+    }
+  }
+
+  const reopen = async () => {
+    if (!task) return
+    try {
+      await update.mutateAsync({ id: task.id, input: { status: 'open' } })
+      onOpenChange(false)
+    } catch {
+      // The mutation already toasted the error.
+    }
+  }
+
+  const cancelTask = async () => {
+    if (!task) return
+    try {
+      await update.mutateAsync({ id: task.id, input: { status: 'cancelled' } })
+      onOpenChange(false)
+    } catch {
+      // The mutation already toasted the error.
+    }
+  }
+
   const errors = form.formState.errors
+  const active = task ? ACTIVE.includes(task.status) : false
+  const isTicket = task?.origin === 'ticket'
 
   return (
-    <FormSheet
-      open={open}
-      onOpenChange={onOpenChange}
-      title={editing ? copy.editTask : copy.newTask}
-      description={
-        !editing && link?.customerName
-          ? copy.formLinkedChat(link.customerName)
-          : undefined
-      }
-      onSubmit={submit}
-      submitLabel={editing ? copy.save : copy.create}
-      submitting={create.isPending || update.isPending}
-      isDirty={form.formState.isDirty}
-    >
-      <div className='space-y-5'>
-        <Field label={copy.formTitle} error={errors.title?.message}>
-          <Input
-            {...form.register('title')}
-            placeholder={copy.formTitlePlaceholder}
-            maxLength={160}
-            autoFocus
-          />
-        </Field>
-        <Field label={copy.formDescription} optional>
-          <Textarea {...form.register('description')} maxLength={2000} />
-        </Field>
-        <div className='grid gap-5 sm:grid-cols-2'>
-          <Field label={copy.formPriority}>
-            <Controller
-              control={form.control}
-              name='priority'
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger className='w-full'>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {TASK_PRIORITIES.map((priority) => (
-                      <SelectItem key={priority} value={priority}>
-                        {TASK_PRIORITY_LABEL[priority]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className='max-h-[92vh] overflow-y-auto sm:max-w-xl'>
+        {mode === 'view' && task ? (
+          <>
+            <DialogHeader>
+              <DialogTitle className='text-start text-lg leading-7'>
+                {task.title}
+              </DialogTitle>
+              <DialogDescription className='flex flex-wrap items-center gap-2'>
+                <StatusDot tone={STATUS_TONE[task.status]}>
+                  {TASK_STATUS_LABEL[task.status]}
+                </StatusDot>
+                <Badge variant='outline' className='font-normal'>
+                  {TASK_ORIGIN_LABEL[task.origin]}
+                </Badge>
+                {task.overdue && (
+                  <span className='text-destructive font-medium'>
+                    {copy.overdue}
+                  </span>
+                )}
+              </DialogDescription>
+            </DialogHeader>
+
+            {task.description && (
+              <p className='text-sm whitespace-pre-wrap'>{task.description}</p>
+            )}
+
+            <dl className='grid gap-4 text-sm sm:grid-cols-2'>
+              <Row label={copy.priority}>
+                <span className='font-medium'>
+                  {TASK_PRIORITY_LABEL[task.priority]}
+                </span>
+              </Row>
+              <Row label={copy.assignee}>{task.assignee.name}</Row>
+              <Row label={copy.due}>
+                {task.dueAt
+                  ? formatInZone(task.dueAt, timeZone, {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      hourCycle: 'h23',
+                    })
+                  : copy.noDue}
+              </Row>
+              <Row label={copy.createdAt}>
+                {formatInZone(task.createdAt, timeZone, {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                })}
+              </Row>
+              <Row label={copy.columnCustomer}>
+                {task.conversation ? (
+                  <Link
+                    to='/chats'
+                    search={{ conversation: task.conversation.id }}
+                    className='hover:text-foreground inline-flex items-center gap-1 underline-offset-2 hover:underline'
+                  >
+                    <MessageSquare className='size-4' aria-hidden />
+                    {task.conversation.customerName ?? 'Chat'}
+                  </Link>
+                ) : task.customer ? (
+                  <Link
+                    to='/customers'
+                    search={{ customer: task.customer.id }}
+                    className='hover:text-foreground underline-offset-2 hover:underline'
+                  >
+                    {task.customer.displayName ?? 'Cliente'}
+                  </Link>
+                ) : (
+                  <span className='text-muted-foreground'>{copy.noLink}</span>
+                )}
+              </Row>
+              <Row label={copy.completedBy}>
+                {task.completedBy?.name ?? '—'}
+              </Row>
+            </dl>
+
+            {task.resolution && (
+              <>
+                <Separator />
+                <div className='space-y-1'>
+                  <p className='text-muted-foreground text-xs font-medium uppercase'>
+                    {copy.resolution}
+                  </p>
+                  <p className='text-sm whitespace-pre-wrap'>{task.resolution}</p>
+                </div>
+              </>
+            )}
+
+            {isTicket && (
+              <p className='bg-muted/60 text-muted-foreground rounded-md p-3 text-xs'>
+                {copy.transferHint}
+              </p>
+            )}
+
+            {completing ? (
+              <div className='space-y-3 rounded-md border p-3'>
+                <p className='text-sm font-medium'>{copy.completePrompt}</p>
+                <Textarea
+                  autoFocus
+                  value={resolution}
+                  maxLength={2000}
+                  placeholder={copy.resolutionPlaceholder}
+                  onChange={(event) => setResolution(event.target.value)}
+                />
+                <p className='text-muted-foreground text-xs'>
+                  {copy.resolutionHint}
+                </p>
+                <div className='flex justify-end gap-2'>
+                  <Button
+                    type='button'
+                    variant='ghost'
+                    size='sm'
+                    onClick={() => setCompleting(false)}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    type='button'
+                    size='sm'
+                    disabled={complete.isPending}
+                    onClick={() => void confirmComplete()}
+                  >
+                    {copy.confirmComplete}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className='flex flex-wrap items-center gap-2'>
+                {active && (
+                  <Button type='button' size='sm' onClick={() => setCompleting(true)}>
+                    {copy.complete}
+                  </Button>
+                )}
+                {!isTicket &&
+                  (task.status === 'done' || task.status === 'cancelled') && (
+                    <Button
+                      type='button'
+                      size='sm'
+                      variant='outline'
+                      onClick={() => void reopen()}
+                    >
+                      <RotateCcw className='size-4' aria-hidden />
+                      {copy.reopen}
+                    </Button>
+                  )}
+                {active && !isTicket && (
+                  <Button
+                    type='button'
+                    size='sm'
+                    variant='ghost'
+                    onClick={() => void cancelTask()}
+                  >
+                    <XCircle className='size-4' aria-hidden />
+                    {copy.cancel}
+                  </Button>
+                )}
+                <Button
+                  type='button'
+                  size='sm'
+                  variant='outline'
+                  className='ms-auto'
+                  onClick={() => {
+                    setMode('edit')
+                    setCompleting(false)
+                  }}
+                >
+                  <Pencil className='size-4' aria-hidden />
+                  {copy.editTaskShort}
+                </Button>
+              </div>
+            )}
+          </>
+        ) : (
+          <form noValidate onSubmit={submit} className='space-y-5'>
+            <DialogHeader>
+              <DialogTitle className='text-start text-lg'>
+                {task ? copy.editTask : copy.newTask}
+              </DialogTitle>
+              {!task && link?.customerName && (
+                <DialogDescription>
+                  {copy.formLinkedChat(link.customerName)}
+                </DialogDescription>
               )}
-            />
-          </Field>
-          <Field label={copy.formDue} optional error={errors.dueAt?.message}>
-            <Input type='datetime-local' {...form.register('dueAt')} />
-          </Field>
-        </div>
-        {canSupervise && (
-          <Field label={copy.formAssignee}>
-            <Controller
-              control={form.control}
-              name='assigneeMemberId'
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger className='w-full'>
-                    <SelectValue placeholder={copy.me} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {memberId &&
-                      !members.data?.some((m) => m.id === memberId) && (
-                        <SelectItem value={memberId}>{copy.me}</SelectItem>
-                      )}
-                    {(members.data ?? []).map((member) => (
-                      <SelectItem key={member.id} value={member.id}>
-                        {member.id === memberId
-                          ? `${copy.me} (${member.username})`
-                          : [member.firstName, member.lastName]
-                              .filter(Boolean)
-                              .join(' ') || member.username}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-          </Field>
+            </DialogHeader>
+
+            <Field label={copy.formTitle} error={errors.title?.message}>
+              <Input
+                {...form.register('title')}
+                placeholder={copy.formTitlePlaceholder}
+                maxLength={160}
+                autoFocus
+              />
+            </Field>
+            <Field label={copy.formDescription} optional>
+              <Textarea {...form.register('description')} maxLength={2000} />
+            </Field>
+            <div className='grid gap-5 sm:grid-cols-2'>
+              <Field label={copy.formPriority}>
+                <Controller
+                  control={form.control}
+                  name='priority'
+                  render={({ field }) => (
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <SelectTrigger className='w-full'>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {TASK_PRIORITIES.map((priority) => (
+                          <SelectItem key={priority} value={priority}>
+                            {TASK_PRIORITY_LABEL[priority]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </Field>
+              <Field label={copy.formDue} optional error={errors.dueAt?.message}>
+                <Controller
+                  control={form.control}
+                  name='dueAt'
+                  render={({ field }) => (
+                    <DateTimePicker
+                      value={field.value}
+                      onChange={(value) => field.onChange(value ?? '')}
+                    />
+                  )}
+                />
+              </Field>
+            </div>
+
+            <Field label={copy.customerLabel} optional>
+              <Controller
+                control={form.control}
+                name='customerId'
+                render={({ field }) => (
+                  <CustomerPicker
+                    customerId={field.value || null}
+                    customerName={form.getValues('customerName') || null}
+                    disabled={
+                      isTicket || !!task?.conversation || !!link?.conversationId
+                    }
+                    onChange={(value) => {
+                      field.onChange(value?.id ?? '')
+                      form.setValue('customerName', value?.name ?? '', {
+                        shouldDirty: true,
+                      })
+                    }}
+                  />
+                )}
+              />
+            </Field>
+
+            {canSupervise && (
+              <Field label={copy.formAssignee}>
+                <Controller
+                  control={form.control}
+                  name='assigneeMemberId'
+                  render={({ field }) => (
+                    <Select
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      disabled={isTicket}
+                    >
+                      <SelectTrigger className='w-full'>
+                        <SelectValue placeholder={copy.me} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {memberId &&
+                          !members.data?.some((m) => m.id === memberId) && (
+                            <SelectItem value={memberId}>{copy.me}</SelectItem>
+                          )}
+                        {(members.data ?? []).map((member) => (
+                          <SelectItem key={member.id} value={member.id}>
+                            {member.id === memberId
+                              ? `${copy.me} (${member.username})`
+                              : memberDisplayName(member)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </Field>
+            )}
+
+            <div className='flex justify-end gap-2 border-t pt-4'>
+              <Button
+                type='button'
+                variant='ghost'
+                onClick={() =>
+                  task ? setMode('view') : onOpenChange(false)
+                }
+              >
+                Cancelar
+              </Button>
+              <Button type='submit' disabled={create.isPending || update.isPending}>
+                {task ? copy.save : copy.create}
+              </Button>
+            </div>
+          </form>
         )}
-      </div>
-    </FormSheet>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className='space-y-0.5'>
+      <dt className='text-muted-foreground text-xs'>{label}</dt>
+      <dd className='truncate'>{children}</dd>
+    </div>
   )
 }
