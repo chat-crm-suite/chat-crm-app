@@ -1,4 +1,5 @@
 import { format, isThisYear } from 'date-fns'
+import { es } from 'date-fns/locale'
 import { zonedDateKey } from '@/lib/datetime'
 
 export const chatBuilder = {
@@ -21,7 +22,7 @@ function getChatDateLabel(dateKey: string, timeZone: string): string {
   const diffDays = Math.round(
     (new Date(`${todayKey}T00:00:00`).getTime() - d.getTime()) / 86_400_000
   )
-  if (diffDays <= 7) return format(d, 'EEEE')
-  if (isThisYear(d)) return format(d, "d 'de' MMMM")
-  return format(d, "d 'de' MMMM 'de' yyyy")
+  if (diffDays <= 7) return format(d, 'EEEE', { locale: es })
+  if (isThisYear(d)) return format(d, "d 'de' MMMM", { locale: es })
+  return format(d, "d 'de' MMMM 'de' yyyy", { locale: es })
 }

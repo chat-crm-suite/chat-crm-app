@@ -3,7 +3,7 @@ import type {
   ConversationMessageStatusPatch,
   MessageStatus,
 } from '@chat-crm/contracts'
-import type { ChatMessage } from '../types/chat.domain'
+import type { ChatMessage, MessagesPage } from '../types/chat.domain'
 
 /** Statuses only move forward (`failed` is terminal); order matches the API. */
 const STATUS_RANK: Record<MessageStatus, number> = {
@@ -78,6 +78,53 @@ export function upsertMessage(
   return sortChronologically(updated)
 }
 
+/**
+ * Applies a thread mutator to every loaded page. Patches return the same array
+ * when the row is not on that page, so untouched pages keep their identity and
+ * the list does not re-render.
+ */
+export function mapPages(
+  pages: MessagesPage[],
+  update: (messages: ChatMessage[]) => ChatMessage[]
+): MessagesPage[] {
+  let changed = false
+  const next = pages.map((page) => {
+    const items = update(page.items)
+    if (items === page.items) return page
+    changed = true
+    return { ...page, items }
+  })
+
+  return changed ? next : pages
+}
+
+/**
+ * Adds a message to the page that already holds it; a message nobody has seen
+ * belongs to the newest page (the only one live arrivals can extend).
+ */
+export function upsertIntoPages(
+  pages: MessagesPage[],
+  incoming: ChatMessage
+): MessagesPage[] {
+  const index = pages.findIndex((page) =>
+    page.items.some((message) => matchesRef(message, incoming))
+  )
+
+  if (index === -1) {
+    if (!pages.length) return pages
+
+    const [newest, ...rest] = pages
+    return [{ ...newest, items: upsertMessage(newest.items, incoming) }, ...rest]
+  }
+
+  const next = [...pages]
+  next[index] = {
+    ...pages[index],
+    items: upsertMessage(pages[index].items, incoming),
+  }
+
+  return next
+}
 
 /**
  * Applies one `conversation:message:status` patch (delivery tick). The row is

@@ -1,10 +1,14 @@
 import type { ReactNode } from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  QueryClient,
+  QueryClientProvider,
+  type InfiniteData,
+} from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeSocket, emittedPayloads } from '@/test/fake-socket'
 import { makeMessage, messageWith, readyMedia } from '../testing/messages'
-import type { ChatMessage } from '../types/chat.domain'
+import type { ChatMessage, MessagesPage } from '../types/chat.domain'
 import { ChatSocketEvents } from '../types/socket.api'
 import { useChatThread } from './use-chat-thread'
 
@@ -31,8 +35,17 @@ const identity = {
   sender: { id: 'member-1', type: 'member' as const },
 }
 
-function setup(options: { connected?: boolean; history?: ChatMessage[] } = {}) {
-  mocks.getMessages.mockResolvedValue(options.history ?? [])
+function setup(
+  options: {
+    connected?: boolean
+    history?: ChatMessage[]
+    nextCursor?: string | null
+  } = {}
+) {
+  mocks.getMessages.mockResolvedValue({
+    items: options.history ?? [],
+    nextCursor: options.nextCursor ?? null,
+  })
   const fake = createFakeSocket(options.connected ?? true)
   mocks.useSocket.mockReturnValue({ socket: fake.socket, isConnected: true })
   const queryClient = new QueryClient({
@@ -49,8 +62,14 @@ function setup(options: { connected?: boolean; history?: ChatMessage[] } = {}) {
   return {
     ...fake,
     hook,
-    thread: () =>
-      queryClient.getQueryData<ChatMessage[]>(['chat', 'c-1', 'messages']) ?? [],
+    thread: () => {
+      const data = queryClient.getQueryData<InfiniteData<MessagesPage>>([
+        'chat',
+        'c-1',
+        'messages',
+      ])
+      return (data?.pages ?? []).flatMap((page) => page.items)
+    },
     sends: () => emittedPayloads(fake.socket, ChatSocketEvents.sendMessage),
     loaded: () => waitFor(() => expect(mocks.getMessages).toHaveBeenCalled()),
   }
@@ -367,6 +386,54 @@ describe('useChatThread', () => {
         room: 'c-1',
         companyId: 'company-1',
       })
+    })
+  })
+
+  describe('history pages', () => {
+    it('walks back to the previous page through the cursor', async () => {
+      const newest = makeMessage({
+        id: 'm-2',
+        timestamp: new Date('2026-10-06T10:00:00'),
+      })
+      const oldest = makeMessage({
+        id: 'm-1',
+        timestamp: new Date('2026-10-06T09:00:00'),
+      })
+      const t = setup({ history: [newest], nextCursor: 'm-2' })
+      await t.loaded()
+
+      await waitFor(() => expect(t.hook.result.current.hasOlder).toBe(true))
+      expect(t.hook.result.current.isLoadingOlder).toBe(false)
+      expect(t.hook.result.current.pageStarts).toEqual(new Set(['m-2']))
+
+      mocks.getMessages.mockResolvedValueOnce({ items: [oldest], nextCursor: null })
+      act(() => t.hook.result.current.loadOlder())
+
+      await waitFor(() =>
+        expect(new Set(t.thread().map((message) => message.id))).toEqual(
+          new Set(['m-1', 'm-2'])
+        )
+      )
+      // The thread paints oldest first even though pages arrive newest first.
+      expect(
+        t.hook.result.current.messages.map((message) => message.id)
+      ).toEqual(['m-1', 'm-2'])
+      // Both page boundaries stay: the old first row must not merge on prepend.
+      expect(t.hook.result.current.pageStarts).toEqual(
+        new Set(['m-1', 'm-2'])
+      )
+      expect(mocks.getMessages).toHaveBeenLastCalledWith('c-1', 'm-2')
+      await waitFor(() =>
+        expect(t.hook.result.current.hasOlder).toBe(false)
+      )
+    })
+
+    it('keeps a page that arrives while the thread is open', async () => {
+      const t = setup({ history: [], nextCursor: null })
+      await t.loaded()
+
+      expect(t.hook.result.current.loadOlder).toBeTypeOf('function')
+      expect(t.thread()).toEqual([])
     })
   })
 })

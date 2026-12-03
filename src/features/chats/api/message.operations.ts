@@ -1,21 +1,33 @@
 import {
-  ConversationMessageSchema,
+  ConversationMessagesPageSchema,
   StagedUploadSchema,
   type AttachmentType,
   type StagedUpload,
 } from '@chat-crm/contracts'
 import { client } from '@/lib/http'
-import type { ChatMessage } from '../types/chat.domain'
+import type { ChatMessage, MessagesPage } from '../types/chat.domain'
 import { parseContract } from '@/lib/contract-parse'
 
 const conversations = client('/conversations')
 
+/**
+ * One page of the thread, newest first. Omit `before` for the latest page and
+ * pass the previous page's `nextCursor` to walk towards the start.
+ */
 export const getMessagesByConversationId = async (
-  conversationId: string
-): Promise<ChatMessage[]> => {
-  const { data } = await conversations.get<unknown>(`/${conversationId}/messages`)
+  conversationId: string,
+  before?: string | null
+): Promise<MessagesPage> => {
+  const { data } = await conversations.get<unknown>(
+    `/${conversationId}/messages`,
+    { params: before ? { before } : undefined }
+  )
+  const page = parseContract(ConversationMessagesPageSchema, data ?? {
+    items: [],
+    nextCursor: null,
+  })
 
-  return parseContract(ConversationMessageSchema.array(), data ?? []) as ChatMessage[]
+  return { items: page.items as ChatMessage[], nextCursor: page.nextCursor }
 }
 
 export interface UploadOptions {
