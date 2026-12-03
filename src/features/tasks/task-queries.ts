@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   completeTask,
   createTask,
+  getTask,
   getWorkQueue,
   listTasks,
   updateTask,
@@ -20,6 +21,8 @@ import { copy } from './copy'
 
 export const taskKeys = {
   all: ['tasks'] as const,
+  tables: ['tasks', 'table'] as const,
+  detail: (id: string) => ['tasks', 'detail', id] as const,
   list: (query: Partial<ListTasksQuery>) => ['tasks', 'list', query] as const,
 }
 
@@ -41,6 +44,15 @@ export function useTasks(query: Partial<ListTasksQuery>, enabled = true) {
     queryFn: () => listTasks(query),
     enabled,
     placeholderData: (previous) => previous,
+  })
+}
+
+/** One task by id (deep link `?task=` outside the loaded page). */
+export function useTask(id: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: taskKeys.detail(id ?? ''),
+    queryFn: () => getTask(id as string),
+    enabled: !!id && enabled,
   })
 }
 
@@ -98,7 +110,11 @@ export function useUpdateTask() {
 export function useCompleteTask() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (task: Pick<Task, 'id'>) => completeTask(task.id),
+    mutationFn: (input: Pick<Task, 'id'> & { resolution?: string | null }) =>
+      completeTask(
+        input.id,
+        input.resolution ? { resolution: input.resolution } : undefined
+      ),
     onSuccess: () => {
       toast.success(copy.completed)
       invalidateWork(queryClient)

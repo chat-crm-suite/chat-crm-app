@@ -23,6 +23,7 @@ import {
   useUpdateCustomer,
 } from '../customers-data'
 import { OwnerPicker } from './owner-picker'
+import { CustomerTasks } from './customer-tasks'
 import { StageSelect } from './stage-select'
 import { TagEditor } from './tag-editor'
 
@@ -232,6 +233,10 @@ export function CustomerDetailSheet({
                     {copy.detail.noOpenConversation}
                   </p>
                 )}
+              </Section>
+
+              <Section title={copy.detail.tasks}>
+                <CustomerTasks customerId={customer.id} />
               </Section>
             </>
           ) : isLoading ? (

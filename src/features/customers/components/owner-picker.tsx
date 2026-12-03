@@ -133,7 +133,12 @@ export function OwnerPicker({
                     name={memberLabel(member)}
                     tintKey={member.id}
                   />
-                  <span className='truncate'>{memberLabel(member)}</span>
+                  <div className='min-w-0 flex-1'>
+                    <span className='block truncate'>{memberLabel(member)}</span>
+                    <span className='text-muted-foreground block truncate text-xs'>
+                      @{member.username}
+                    </span>
+                  </div>
                   <Check
                     aria-hidden
                     className={cn(

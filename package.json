@@ -60,6 +60,7 @@
     "@tanstack/react-router-devtools": "^1.130.9",
     "@tanstack/react-table": "^8.21.3",
     "axios": "^1.11.0",
+    "chrono-node": "^2.10.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",

@@ -13,7 +13,7 @@ import { WorkScreen } from './work-screen'
 
 const route = getRouteApi('/_authenticated/tasks/')
 
-/** `/tasks` (Mi trabajo): binds the tab and filters to the URL. */
+/** `/tasks` (Tareas): binds the tab and filters to the URL. */
 export function Tasks() {
   const search = route.useSearch()
   const navigate = route.useNavigate()

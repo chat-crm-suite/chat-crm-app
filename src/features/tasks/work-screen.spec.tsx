@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { FIXTURE_MEMBERS } from '@/features/chats/__fixtures__/conversations'
 import {
-  FIXTURE_EMPTY_WORK_QUEUE,
   FIXTURE_TASKS,
   FIXTURE_WORK_QUEUE,
 } from './__fixtures__/work-queue'
@@ -25,6 +24,8 @@ const mocks = vi.hoisted(() => ({
     canSupervise: false,
   },
   listTasks: vi.fn(),
+  getTasksTable: vi.fn(),
+  getTask: vi.fn(),
   getWorkQueue: vi.fn(),
   completeTask: vi.fn(),
   updateTask: vi.fn(),
@@ -35,6 +36,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/hooks/use-member-role', () => ({ useMemberRole: () => mocks.role }))
 vi.mock('@/services/task.service', () => ({
   listTasks: mocks.listTasks,
+  getTasksTable: mocks.getTasksTable,
+  getTask: mocks.getTask,
   getWorkQueue: mocks.getWorkQueue,
   completeTask: mocks.completeTask,
   updateTask: mocks.updateTask,
@@ -62,6 +65,21 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
+const OPEN = FIXTURE_TASKS.filter(
+  (task) => task.status === 'open' || task.status === 'in_progress'
+)
+
+const page = {
+  items: OPEN,
+  meta: {
+    totalItems: OPEN.length,
+    itemCount: OPEN.length,
+    itemsPerPage: 10,
+    totalPages: 1,
+    currentPage: 1,
+  },
+}
+
 function renderScreen(search: WorkSearch = {}) {
   const onSearchChange = vi.fn()
   const client = new QueryClient({
@@ -76,112 +94,72 @@ function renderScreen(search: WorkSearch = {}) {
   return { onSearchChange, user: userEvent.setup() }
 }
 
-describe('WorkScreen (Mi trabajo)', () => {
+describe('WorkScreen (Tareas)', () => {
   beforeEach(() => {
-    Object.assign(mocks.role, {
-      role: 'agent',
-      isAdmin: false,
-      canSupervise: false,
-    })
-    mocks.listTasks
-      .mockReset()
-      .mockResolvedValue(FIXTURE_TASKS.filter((task) => task.status === 'open'))
-    mocks.getWorkQueue.mockReset().mockResolvedValue(FIXTURE_WORK_QUEUE)
-    mocks.completeTask.mockReset()
-    mocks.searchCompanyMembers.mockReset().mockResolvedValue(FIXTURE_MEMBERS)
-    mocks.claimChat.mockReset().mockResolvedValue({})
+    vi.clearAllMocks()
+    mocks.role.canSupervise = false
+    mocks.role.role = 'agent'
+    mocks.getTasksTable.mockResolvedValue(page)
+    mocks.getWorkQueue.mockResolvedValue(FIXTURE_WORK_QUEUE)
+    mocks.searchCompanyMembers.mockResolvedValue(FIXTURE_MEMBERS)
   })
 
-  it('shows an agent only their own scope, with no Equipo tab', async () => {
-    renderScreen({ tab: 'team' })
-
-    expect(
-      await screen.findAllByText('Enviar factura con RUC a Rosa')
-    ).not.toHaveLength(0)
-    expect(
-      screen.queryByRole('tab', { name: 'Equipo' })
-    ).not.toBeInTheDocument()
-    // `tab=team` in the URL is ignored for agents: never `scope=all`.
-    expect(mocks.getWorkQueue).toHaveBeenCalledWith({ scope: 'mine' })
-    expect(mocks.listTasks).toHaveBeenCalledWith({
-      scope: 'mine',
-      status: 'open',
-    })
-  })
-
-  it('lists the live signals with Abrir chat and Tomar on queued chats', async () => {
-    const { user } = renderScreen()
-
-    expect(
-      await screen.findByText(/Falta responder · hace/)
-    ).toBeInTheDocument()
-    const links = screen.getAllByRole('link', { name: 'Abrir chat' })
-    expect(links[0]).toHaveAttribute('href', '/chats?conversation=conv-pedro')
-
-    await user.click(screen.getByRole('button', { name: 'Tomar' }))
-    expect(mocks.claimChat).toHaveBeenCalledWith('conv-pedro')
-  })
-
-  it('completes a task from its checkbox', async () => {
-    mocks.completeTask.mockResolvedValue({
-      ...FIXTURE_TASKS[0],
-      status: 'done',
-    })
-    const { user } = renderScreen()
-
-    const [box] = await screen.findAllByRole('checkbox', {
-      name: 'Completar: Enviar factura con RUC a Rosa',
-    })
-    await user.click(box)
-    expect(mocks.completeTask).toHaveBeenCalledWith('task-1')
-  })
-
-  it('gives a supervisor the Equipo tab', async () => {
-    Object.assign(mocks.role, { role: 'supervisor', canSupervise: true })
-    const { user, onSearchChange } = renderScreen()
-
-    await user.click(await screen.findByRole('tab', { name: 'Equipo' }))
-    expect(onSearchChange).toHaveBeenCalledWith({
-      tab: 'team',
-      assignee: undefined,
-    })
-  })
-
-  it('queries every task and signal on the Equipo tab, narrowed by agent', async () => {
-    Object.assign(mocks.role, {
-      role: 'admin',
-      isAdmin: true,
-      canSupervise: true,
-    })
-    renderScreen({ tab: 'team', assignee: 'm-luis' })
-
-    expect(
-      await screen.findByText('Avisos y tareas de todo el equipo.')
-    ).toBeInTheDocument()
-    expect(mocks.getWorkQueue).toHaveBeenCalledWith({
-      scope: 'all',
-      assigneeId: 'm-luis',
-    })
-    expect(mocks.listTasks).toHaveBeenCalledWith({
-      scope: 'all',
-      assigneeId: 'm-luis',
-      status: 'open',
-    })
-    expect(
-      screen.getByRole('combobox', { name: 'Filtrar por agente' })
-    ).toBeInTheDocument()
-  })
-
-  it('survives an empty company and a failing tasks endpoint independently', async () => {
-    mocks.getWorkQueue.mockResolvedValue(FIXTURE_EMPTY_WORK_QUEUE)
-    mocks.listTasks.mockRejectedValue(new Error('boom'))
+  it('renders the tasks table with the pending filter by default', async () => {
     renderScreen()
 
-    expect(
-      await screen.findByText('Todo al día: no hay chats esperando.')
-    ).toBeInTheDocument()
-    expect(
-      await screen.findByText('No se pudieron cargar las tareas.')
-    ).toBeInTheDocument()
+    expect((await screen.findAllByText(OPEN[0].title))[0]).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Tareas' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Avisos' })).toBeInTheDocument()
+    expect(screen.getByText('Pendientes')).toBeInTheDocument()
+    expect(mocks.getTasksTable).toHaveBeenCalledWith(
+      expect.objectContaining({ status: ['open', 'in_progress'], scope: 'mine' })
+    )
+  })
+
+  it('shows the live signals in the Avisos tab', async () => {
+    const { user } = renderScreen({ view: 'signals' })
+
+    expect((await screen.findAllByText('Rosa Medina'))[0]).toBeInTheDocument()
+    expect(screen.getAllByText(/Sin asignar/)[0]).toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: 'Tareas' }))
+  })
+
+  it('switches to Avisos through the URL', async () => {
+    const { user, onSearchChange } = renderScreen()
+    await screen.findAllByText(OPEN[0].title)
+
+    await user.click(screen.getByRole('tab', { name: 'Avisos' }))
+    expect(onSearchChange).toHaveBeenCalledWith({ view: 'signals' })
+  })
+
+  it('opens the task dialog when a row is clicked', async () => {
+    const { user, onSearchChange } = renderScreen()
+    const title = (await screen.findAllByText(OPEN[0].title))[0]
+    await user.click(title)
+
+    expect(onSearchChange).toHaveBeenCalledWith({ task: OPEN[0].id })
+  })
+
+  it('completes an active task from the checkbox', async () => {
+    const { user } = renderScreen()
+    const boxes = await screen.findAllByRole('checkbox', {
+      name: `Completar: ${OPEN[0].title}`,
+    })
+    await user.click(boxes[0])
+
+    expect(mocks.completeTask).toHaveBeenCalledWith(OPEN[0].id, undefined)
+  })
+
+  it('gives supervisors the team scope', async () => {
+    mocks.role.canSupervise = true
+    mocks.role.role = 'supervisor'
+    renderScreen({ scope: 'team' })
+
+    expect(screen.getByRole('tab', { name: 'Equipo' })).toBeInTheDocument()
+    await screen.findAllByText(OPEN[0].title)
+    expect(mocks.getTasksTable).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: 'all' })
+    )
   })
 })

@@ -1,9 +1,13 @@
 import {
+  TaskPageSchema,
   TaskSchema,
   WorkQueueResponseSchema,
+  type CompleteTaskInput,
   type CreateTaskInput,
   type ListTasksQuery,
   type Task,
+  type TaskPage,
+  type TaskTableQuery,
   type UpdateTaskInput,
   type WorkQueueQuery,
   type WorkQueueResponse,
@@ -28,6 +32,7 @@ export const listTasks = (
           (!query.status || task.status === query.status) &&
           (!query.conversationId ||
             task.conversation?.id === query.conversationId) &&
+          (!query.customerId || task.customer?.id === query.customerId) &&
           (!query.assigneeId || task.assignee.memberId === query.assigneeId) &&
           (query.scope === 'all' || task.assignee.memberId === 'm-ana')
       ),
@@ -36,6 +41,45 @@ export const listTasks = (
       return parseContract(TaskSchema.array(), data ?? [])
     }
   )
+
+/** `POST /tasks/table`: server-side page of the `/tasks` table. */
+export const getTasksTable = (
+  query: TaskTableQuery
+): Promise<TaskPage> =>
+  withDevFixture(
+    async () => {
+      const all = (await fixtures()).FIXTURE_TASKS.filter(
+        (task) =>
+          (!query.status?.length || query.status.includes(task.status)) &&
+          (!query.priority?.length || query.priority.includes(task.priority)) &&
+          (!query.origin?.length || query.origin.includes(task.origin)) &&
+          (!query.assigneeId || task.assignee.memberId === query.assigneeId) &&
+          (query.scope === 'all' || task.assignee.memberId === 'm-ana') &&
+          (!query.q ||
+            task.title.toLowerCase().includes(query.q.toLowerCase()))
+      )
+      const start = (query.page - 1) * query.perPage
+      return {
+        items: all.slice(start, start + query.perPage),
+        meta: {
+          totalItems: all.length,
+          itemCount: all.slice(start, start + query.perPage).length,
+          itemsPerPage: query.perPage,
+          totalPages: Math.max(1, Math.ceil(all.length / query.perPage)),
+          currentPage: query.page,
+        },
+      }
+    },
+    async () => {
+      const { data } = await tasks.post('/table', query)
+      return parseContract(TaskPageSchema, data)
+    }
+  )
+
+export const getTask = async (id: string): Promise<Task> => {
+  const { data } = await tasks.get(`/${id}`)
+  return parseContract(TaskSchema, data)
+}
 
 export const createTask = async (input: CreateTaskInput): Promise<Task> => {
   const { data } = await tasks.post('', input)
@@ -50,8 +94,11 @@ export const updateTask = async (
   return parseContract(TaskSchema, data)
 }
 
-export const completeTask = async (id: string): Promise<Task> => {
-  const { data } = await tasks.post(`/${id}/complete`)
+export const completeTask = async (
+  id: string,
+  input: CompleteTaskInput = {}
+): Promise<Task> => {
+  const { data } = await tasks.post(`/${id}/complete`, input)
   return parseContract(TaskSchema, data)
 }
 

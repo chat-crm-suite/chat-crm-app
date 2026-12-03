@@ -178,7 +178,8 @@ describe('CaseRail', () => {
     expect(await screen.findByText(FIXTURE_TASKS[0].title)).toBeInTheDocument()
     expect(tasks.listTasks).toHaveBeenCalledWith({
       conversationId: 'c-1',
-      status: 'open',
+      scope: 'mine',
+      limit: 10,
     })
 
     await user.click(
@@ -186,7 +187,7 @@ describe('CaseRail', () => {
         name: `Completar: ${FIXTURE_TASKS[0].title}`,
       })
     )
-    expect(tasks.completeTask).toHaveBeenCalledWith(FIXTURE_TASKS[0].id)
+    expect(tasks.completeTask).toHaveBeenCalledWith(FIXTURE_TASKS[0].id, undefined)
   })
 
   it('opens the task dialog from the tasks section', async () => {

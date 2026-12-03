@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { AVATAR_TINTS, tintIndex } from '@/features/chats/lib/monogram'
 import { cn } from '@/lib/utils'
 import { useCompanyTimezone } from '@/hooks/use-company-timezone'
@@ -31,6 +31,8 @@ export function MonogramAvatar({
   className,
 }: AvatarProps) {
   const tint = (tintIndex(tintKey) % AVATAR_TINTS) + 1
+  const [failed, setFailed] = useState(false)
+  useEffect(() => setFailed(false), [src])
 
   return (
     <span
@@ -45,8 +47,13 @@ export function MonogramAvatar({
         color: `var(--avatar-tint-${tint}-fg)`,
       }}
     >
-      {src ? (
-        <img src={src} alt='' className='size-full object-cover' />
+      {src && !failed ? (
+        <img
+          src={src}
+          alt=''
+          className='size-full object-cover'
+          onError={() => setFailed(true)}
+        />
       ) : (
         initialsOf(name, fallback)
       )}
