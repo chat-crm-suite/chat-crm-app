@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link } from '@tanstack/react-router'
 import { Controller, useForm } from 'react-hook-form'
-import { MessageSquare, Pencil, RotateCcw, XCircle } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
 import {
   CreateTaskSchema,
   TASK_MUTABLE_STATUSES,
@@ -12,9 +11,14 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from '@chat-crm/contracts'
+import { MessageSquare, Pencil, RotateCcw, XCircle } from 'lucide-react'
+import {
+  fromZonedInputValue,
+  formatInZone,
+  toZonedInputValue,
+} from '@/lib/datetime'
 import { useCompanyTimezone } from '@/hooks/use-company-timezone'
 import { useMemberRole } from '@/hooks/use-member-role'
-import { fromZonedInputValue, formatInZone, toZonedInputValue } from '@/lib/datetime'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -25,7 +29,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Separator } from '@/components/ui/separator'
 import {
   Select,
   SelectContent,
@@ -33,9 +36,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
-import { Field } from '@/components/form-kit'
 import { StatusDot, type Tone } from '@/components/data-grid'
+import { Field } from '@/components/form-kit'
 import { OwnerPicker } from '@/features/customers/components/owner-picker'
 import { contractResolver } from '@/features/workspace/form-utils'
 import {
@@ -46,7 +50,7 @@ import {
 } from '../copy'
 import { useCompleteTask, useCreateTask, useUpdateTask } from '../task-queries'
 import { CustomerPicker } from './customer-picker'
-import { DateTimePicker } from './date-time-picker'
+import { NaturalDatePicker } from './date-picker-natural'
 
 type EditableStatus = (typeof TASK_MUTABLE_STATUSES)[number]
 
@@ -79,7 +83,8 @@ const fromTask = (task: Task, timeZone: string): FormValues => ({
   dueAt: task.dueAt ? toZonedInputValue(task.dueAt, timeZone) : '',
   assigneeMemberId: task.assignee.memberId,
   customerId: task.customer?.id ?? '',
-  customerName: task.customer?.displayName ?? task.conversation?.customerName ?? '',
+  customerName:
+    task.customer?.displayName ?? task.conversation?.customerName ?? '',
 })
 
 export type TaskDialogLink = {
@@ -148,7 +153,15 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
             customerName: link?.customerName ?? '',
           }
     )
-  }, [open, task, memberId, reset, timeZone, link?.customerId, link?.customerName])
+  }, [
+    open,
+    task,
+    memberId,
+    reset,
+    timeZone,
+    link?.customerId,
+    link?.customerName,
+  ])
 
   const submit = form.handleSubmit(async () => {
     const values = form.getValues()
@@ -162,7 +175,8 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
             ? { status: values.status as EditableStatus }
             : {}),
           dueAt: values.dueAt
-            ? fromZonedInputValue(values.dueAt, timeZone) ?? new Date(values.dueAt)
+            ? (fromZonedInputValue(values.dueAt, timeZone) ??
+              new Date(values.dueAt))
             : null,
           ...(task.origin === 'manual' &&
           values.customerId !== (task.customer?.id ?? '')
@@ -332,7 +346,9 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
                   <p className='text-muted-foreground text-xs font-medium uppercase'>
                     {copy.resolution}
                   </p>
-                  <p className='text-sm whitespace-pre-wrap'>{task.resolution}</p>
+                  <p className='text-sm whitespace-pre-wrap'>
+                    {task.resolution}
+                  </p>
                 </div>
               </>
             )}
@@ -378,7 +394,11 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
             ) : (
               <div className='flex flex-wrap items-center gap-2'>
                 {active && (
-                  <Button type='button' size='sm' onClick={() => setCompleting(true)}>
+                  <Button
+                    type='button'
+                    size='sm'
+                    onClick={() => setCompleting(true)}
+                  >
                     {copy.complete}
                   </Button>
                 )}
@@ -434,55 +454,21 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
               )}
             </DialogHeader>
 
-            <Field label={copy.formTitle} error={errors.title?.message}>
-              <Input
-                {...form.register('title')}
-                placeholder={copy.formTitlePlaceholder}
-                maxLength={160}
-                autoFocus
-              />
-            </Field>
-            <Field label={copy.formDescription} optional>
-              <Textarea {...form.register('description')} maxLength={2000} />
-            </Field>
-            <div className='grid gap-5 sm:grid-cols-2'>
-              <Field label={copy.formPriority}>
-                <Controller
-                  control={form.control}
-                  name='priority'
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger className='w-full'>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {TASK_PRIORITIES.map((priority) => (
-                          <SelectItem key={priority} value={priority}>
-                            {TASK_PRIORITY_LABEL[priority]}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
+            <div className='flex gap-3'>
+              <Field
+                className='w-full'
+                label={copy.formTitle}
+                error={errors.title?.message}
+              >
+                <Input
+                  {...form.register('title')}
+                  placeholder={copy.formTitlePlaceholder}
+                  maxLength={160}
+                  autoFocus
                 />
               </Field>
-              <Field label={copy.formDue} optional error={errors.dueAt?.message}>
-                <Controller
-                  control={form.control}
-                  name='dueAt'
-                  render={({ field }) => (
-                    <DateTimePicker
-                      value={field.value}
-                      onChange={(value) => field.onChange(value ?? '')}
-                    />
-                  )}
-                />
-              </Field>
-            </div>
-
-            {task && (
-              <Field label={copy.status}>
-                {task.status === 'transferred' ? (
+              <Field className='min-w-34' label={copy.status}>
+                {task?.status === 'transferred' ? (
                   <Input value={TASK_STATUS_LABEL.transferred} disabled />
                 ) : (
                   <Controller
@@ -508,60 +494,104 @@ export function TaskDialog({ open, onOpenChange, task, link }: Props) {
                   />
                 )}
               </Field>
-            )}
-
-            <Field label={copy.customerLabel} optional>
-              <Controller
-                control={form.control}
-                name='customerId'
-                render={({ field }) => (
-                  <CustomerPicker
-                    customerId={field.value || null}
-                    customerName={form.getValues('customerName') || null}
-                    disabled={
-                      isTicket || !!task?.conversation || !!link?.conversationId
-                    }
-                    onChange={(value) => {
-                      field.onChange(value?.id ?? '')
-                      form.setValue('customerName', value?.name ?? '', {
-                        shouldDirty: true,
-                      })
-                    }}
-                  />
-                )}
-              />
+            </div>
+            <Field label={copy.formDescription} optional>
+              <Textarea {...form.register('description')} maxLength={2000} />
             </Field>
-
-            {canSupervise && (
-              <Field label={copy.formAssignee}>
+            <div className='grid gap-5 sm:grid-cols-2'>
+              <Field className="w-1/3" label={copy.formPriority}>
                 <Controller
                   control={form.control}
-                  name='assigneeMemberId'
+                  name='priority'
                   render={({ field }) => (
-                    <OwnerPicker
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <SelectTrigger className='w-full'>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {TASK_PRIORITIES.map((priority) => (
+                          <SelectItem key={priority} value={priority}>
+                            {TASK_PRIORITY_LABEL[priority]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </Field>
+              <Field className="w-full" label={copy.formDue} optional error={errors.dueAt?.message}>
+                <Controller
+                  control={form.control}
+                  name='dueAt'
+                  render={({ field }) => (
+                    <NaturalDatePicker
                       value={field.value}
-                      valueLabel={task?.assignee.name ?? copy.me}
-                      placeholder={copy.formAssignee}
-                      disabled={isTicket}
-                      aria-label={copy.formAssignee}
-                      onChange={(id) => field.onChange(id ?? '')}
+                      onChange={(value) => field.onChange(value ?? '')}
+                      timeZone={timeZone}
                     />
                   )}
                 />
               </Field>
-            )}
+            </div>
+
+            <div className="grid justify-center gap-5 *:w-full sm:grid-cols-2">
+              {canSupervise && (
+                <Field label={copy.formAssignee}>
+                  <Controller
+                    control={form.control}
+                    name='assigneeMemberId'
+                    render={({ field }) => (
+                      <OwnerPicker
+                        value={field.value}
+                        valueLabel={task?.assignee.name ?? copy.me}
+                        placeholder={copy.formAssignee}
+                        disabled={isTicket}
+                        aria-label={copy.formAssignee}
+                        onChange={(id) => field.onChange(id ?? '')}
+                      />
+                    )}
+                  />
+                </Field>
+              )}
+
+              <Field label={copy.customerLabel} optional>
+                <Controller
+                  control={form.control}
+                  name='customerId'
+                  render={({ field }) => (
+                    <CustomerPicker
+                      customerId={field.value || null}
+                      customerName={form.getValues('customerName') || null}
+                      disabled={
+                        isTicket ||
+                        !!task?.conversation ||
+                        !!link?.conversationId
+                      }
+                      onChange={(value) => {
+                        field.onChange(value?.id ?? '')
+                        form.setValue('customerName', value?.name ?? '', {
+                          shouldDirty: true,
+                        })
+                      }}
+                    />
+                  )}
+                />
+              </Field>
+
+            </div>
 
             <div className='flex justify-end gap-2 border-t pt-4'>
               <Button
                 type='button'
                 variant='ghost'
-                onClick={() =>
-                  task ? setMode('view') : onOpenChange(false)
-                }
+                onClick={() => (task ? setMode('view') : onOpenChange(false))}
               >
                 Cancelar
               </Button>
-              <Button type='submit' disabled={create.isPending || update.isPending}>
+              <Button
+                type='submit'
+                disabled={create.isPending || update.isPending}
+              >
                 {task ? copy.save : copy.create}
               </Button>
             </div>
